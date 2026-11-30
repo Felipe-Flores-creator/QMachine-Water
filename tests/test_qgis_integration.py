@@ -1,0 +1,198 @@
+# -*- coding: utf-8 -*-
+"""Prueba de integración con QGIS (sin pantalla).
+Ejecutar con el Python de QGIS:  python-qgis.bat tests/test_qgis_integration.py"""
+import math
+import os
+import sys
+import tempfile
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+_PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PKG = os.path.basename(_PLUGIN)
+sys.path.insert(0, os.path.dirname(_PLUGIN))
+
+import numpy as np  # noqa: E402
+from osgeo import gdal, osr  # noqa: E402
+from qgis.core import (QgsApplication, QgsRasterLayer, QgsVectorLayer, QgsFeature,  # noqa: E402
+                       QgsGeometry, QgsPointXY, QgsProject)
+
+app = QgsApplication([], True)
+app.initQgis()
+
+import importlib  # noqa: E402
+
+Project = importlib.import_module(PKG + ".engine.project").Project
+gt = importlib.import_module(PKG + ".gis.geometry_tools")
+map_results = importlib.import_module(PKG + ".gis.mapping").map_results
+
+TMP = os.path.join(tempfile.gettempdir(), "qras_it")
+os.makedirs(TMP, exist_ok=True)
+X0, Y0 = 300000.0, 6300000.0
+
+
+def yc(x):
+    return Y0 + 200 + 60 * np.sin((np.asarray(x) - X0) / 400.0)
+
+
+def make_dem(path):
+    nx, ny, cs = 800, 400, 2.5
+    xs = X0 + (np.arange(nx) + 0.5) * cs
+    ys = Y0 + 400 * 2.5 / 2.5 - (np.arange(ny) + 0.5) * cs + 600
+    X, Y = np.meshgrid(xs, ys)
+    d = np.abs(Y - yc(X))
+    bed = 100 + 0.002 * (X0 + 2000 - X)
+    z = bed + np.where(d < 12, 0.0, np.where(d < 18, (d - 12) / 6 * 3, 3 + (d - 18) * 0.03))
+    drv = gdal.GetDriverByName("GTiff")
+    ds = drv.Create(path, nx, ny, 1, gdal.GDT_Float32)
+    ds.SetGeoTransform((X0, cs, 0, Y0 + 400 * 2.5 / 2.5 + 600, 0, -cs))
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(32719)
+    ds.SetProjection(srs.ExportToWkt())
+    ds.GetRasterBand(1).WriteArray(z.astype(np.float32))
+    ds = None
+
+
+def main():
+    dem_path = os.path.join(TMP, "dem.tif")
+    make_dem(dem_path)
+    dem = QgsRasterLayer(dem_path, "dem")
+    assert dem.isValid()
+    QgsProject.instance().addMapLayer(dem)
+    cl = gt.memory_layer("LineString", "eje", "EPSG:32719",
+                         [("River", "string(20)"), ("Reach", "string(20)")])
+    f = QgsFeature(cl.fields())
+    f.setGeometry(QgsGeometry.fromPolylineXY(
+        [QgsPointXY(X0 + 20 + i * 19.5, float(yc(X0 + 20 + i * 19.5))) for i in range(100)]))
+    f.setAttributes(["Rio Test", "Principal"])
+    cl.dataProvider().addFeatures([f])
+    QgsProject.instance().addMapLayer(cl)
+    xsl, n = gt.generate_xs_lines(cl, 100.0, 160.0)
+    print("XS generadas:", n)
+    reaches, crs, warns = gt.import_geometry(dem, cl, "River", "Reach", xsl)
+    print("Import:", len(reaches), [len(r.xs) for r in reaches], crs, warns[:3])
+    r = reaches[0]
+    x0 = r.xs[0]
+    print("XS0 RS=%.1f pts=%d banks=%.1f/%.1f len=%.1f" % (x0.rs, len(x0.sta), x0.bank_l,
+                                                           x0.bank_r, x0.len_c))
+    p = Project()
+    p.reaches = reaches
+    p.crs = crs
+    p.profiles = ["Q50", "Q300"]
+    p.sync_flow_tables()
+    p.flows[r.key][0]["q"] = [50.0, 300.0]
+    for b in p.bcs[r.key]["dn"]:
+        b.update(type="normal", value=0.002)
+    ok, msgs = p.compute(print)
+    assert ok
+    rec = p.results["data"][r.key][1][len(r.xs) // 2]
+    print("Medio: WS=%.3f depth=%.2f V=%.2f Fr=%.2f" % (rec["ws"], rec["max_depth"],
+                                                       rec["vel_chnl"], rec["froude_chl"]))
+    layers = map_results(p, 1, dem, os.path.join(TMP, "maps"),
+                         {"wse": True, "depth": True, "vel": True, "boundary": True,
+                          "xs_layer": True}, log=print)
+    dp = gdal.Open(layers[1].source())
+    arr = dp.GetRasterBand(1).ReadAsArray()
+    wet = arr[arr != -9999]
+    print("Profundidad: celdas=%d max=%.2f media=%.2f" % (wet.size, wet.max(), wet.mean()))
+    assert wet.size > 1000 and 0 < wet.max() < 10
+    p.save(os.path.join(TMP, "it.qras"))
+
+    # ---- GUI
+    QRasMainWindow = importlib.import_module(PKG + ".gui.main_window").QRasMainWindow
+    w = QRasMainWindow(None)
+    w.set_project(Project.load(os.path.join(TMP, "it.qras")))
+    w.show()
+    w.show_geometry()
+    g = w.windows["geom"]
+    g.lstXS.setCurrentRow(3)
+    g.spN[1].setValue(0.04)
+    assert g.commit(True)
+    w.show_flow()
+    w.windows["flow"].apply()
+    w.show_run()
+    w.windows["run"].rb["mixed"].setChecked(True)
+    w.windows["run"].run()
+    print(w.windows["run"].log.toPlainText().splitlines()[-1])
+    for m in ("show_xs", "show_profile", "show_rating", "show_xyz", "show_table", "show_summary"):
+        getattr(w, m)()
+    xw = w.windows["xs"]
+    xw.gbVel.setChecked(True)
+    xw.step_rs(2)
+    pw = w.windows["profile"]
+    for i in range(pw.cbVar.count()):
+        pw.cbVar.setCurrentIndex(i)
+    tw = w.windows["table"]
+    for i in range(tw.cbTable.count()):
+        tw.cbTable.setCurrentIndex(i)
+    print("Filas tabla:", tw.tbl.rowCount())
+    w.load_example.__func__  # noqa
+    eng = importlib.import_module(PKG + ".engine.project")
+    example_project = eng.example_project
+    w.set_project(example_project())
+    w.show_geometry()
+    w.windows["geom"].interpolate  # noqa
+    w.show_run()
+    w.windows["run"].run()
+    w.show_xyz()
+    w.windows["xyz"].redraw()
+    # ---- red con unión y vertedero + herramientas nuevas
+    w.set_project(eng.example_network_project())
+    w.show_run()
+    w.windows["run"].run()
+    assert "Cálculo completado" in w.windows["run"].log.toPlainText()
+    w.show_junctions()
+    jd = w.windows["junctions"]
+    assert jd.lst.count() == 1 and jd.apply()
+    w.show_structures()
+    sd = w.windows["structures"]
+    sd.cbReach.setCurrentIndex(2)
+    assert sd.lst.count() == 1 and sd.commit(True)
+    sd.add_gate()
+    assert sd.commit(True) and len(w.project.reaches[2].structures[0].gates) == 2
+    w.show_bcs.__func__  # noqa
+    w.show_xs()
+    xw = w.windows["xs"]
+    xw.gbVel.setChecked(True)
+    w.show_profile()
+    pw = w.windows["profile"]
+    pw.chkPath.setChecked(True)
+    pw.cbVar.setCurrentIndex(1)
+    pw.cbVar.setCurrentIndex(0)
+    w.show_table()
+    tw = w.windows["table"]
+    tw.cbTable.setCurrentText("Estructuras en línea")
+    assert tw.tbl.rowCount() == 2
+    tw.cbTable.setCurrentText("Uniones entre tramos")
+    assert tw.tbl.rowCount() == 2
+    w.show_design()
+    dw = w.windows["design"]
+    dw.scour.src.cbReach.setCurrentIndex(2)
+    dw.scour.take()
+    dw.scour.edPiers.setText("95, 110")
+    dw.scour.compute()
+    assert "contracción" in dw.scour.out.toPlainText()
+    dw.channel.compute()
+    dw.sed.src.cbReach.setCurrentIndex(2)
+    dw.sed.compute()
+    assert dw.sed.tbl.rowCount() == len(w.project.reaches[2].xs)
+    shots = os.environ.get("QRAS_SHOTS")
+    if shots:
+        os.makedirs(shots, exist_ok=True)
+        from qgis.PyQt.QtWidgets import QApplication
+        for k, size in (("xs", (1150, 640)), ("profile", (1150, 620)), ("junctions", (900, 520)),
+                        ("structures", (1300, 680)), ("design", (1300, 780)), ("table", (1150, 420))):
+            win = w.windows[k]
+            win.resize(*size)
+            win.show()
+            QApplication.processEvents()
+            if hasattr(win, "redraw"):
+                win.redraw()
+            QApplication.processEvents()
+            win.grab().save(os.path.join(shots, k + ".png"))
+    w.project.modified = False
+    w.close()
+    print("GUI OK")
+
+
+if __name__ == "__main__":
+    main()
