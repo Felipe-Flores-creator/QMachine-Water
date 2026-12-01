@@ -541,7 +541,37 @@ class ProfilePlotWindow(_ResultWindow):
                     break
             else:
                 continue
-            if var == "elev":
+            if var == "elev" and st.kind in ("bridge", "culvert"):
+                bed = min(r.xs[i].ch_min, r.xs[i + 1].ch_min)
+                w = max(abs(dist[0] - dist[-1]) * 0.012, st.width or 0.0)
+                top = st.crest_max
+                if st.kind == "bridge":
+                    lo = st.low_chord_min
+                    if lo is None:
+                        continue
+                    ax.add_patch(Rectangle((xd - w / 2, lo), w, (top or lo) - lo,
+                                           facecolor=C_STRUCT, edgecolor="#263238", lw=0.8,
+                                           zorder=7))
+                    if st.piers:
+                        ax.add_patch(Rectangle((xd - w * 0.15, bed - 0.3), w * 0.3,
+                                               lo - bed + 0.3, facecolor="#90a4ae",
+                                               edgecolor="#263238", lw=0.6, zorder=6))
+                else:
+                    top = top if top is not None else st.inv_up + st.rise
+                    ax.add_patch(Rectangle((xd - w / 2, bed - 0.5), w, top - bed + 0.5,
+                                           facecolor="#bcaaa4", edgecolor="#4e342e", lw=0.8,
+                                           zorder=7))
+                    ax.plot([xd - w / 2, xd + w / 2], [st.inv_up, st.inv_dn], color="#263238",
+                            lw=0.6, zorder=8)
+                    ax.fill_between([xd - w / 2, xd + w / 2], [st.inv_up, st.inv_dn],
+                                    [st.inv_up + st.rise, st.inv_dn + st.rise],
+                                    color="white", ec="#263238", lw=0.6, zorder=8)
+                ax.annotate(st.name or ("Puente" if st.kind == "bridge" else "Alcantarilla"),
+                            (xd, top), xytext=(0, 6), textcoords="offset points",
+                            ha="center", fontsize=7, color="#263238", zorder=9,
+                            bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#90a4ae",
+                                      lw=0.5, alpha=0.9))
+            elif var == "elev":
                 bed = min(r.xs[i].ch_min, r.xs[i + 1].ch_min)
                 top = st.weir_crest if st.weir_crest is not None else bed
                 w = max(abs(dist[0] - dist[-1]) * 0.012, st.width or 0.0)
@@ -832,8 +862,8 @@ class TableWindow(QDialog):
         rlabel = p.reach_by_key(kr).label if kr and p.reach_by_key(kr) else None
         if name == STRUCT_TABLE:
             heads = ["Tramo", "Estructura (RS)", "Perfil", "Q total", "W.S. aguas arriba",
-                     "E.G. aguas arriba", "W.S. aguas abajo", "Cota cresta", "Q vertedero",
-                     "Q compuertas", "Control", "Tipo de flujo"]
+                     "E.G. aguas arriba", "W.S. aguas abajo", "Cota cresta / calzada", "Q vertedero",
+                     "Q compuertas / abertura", "Control", "Tipo de flujo"]
             rows = []
             for s in res.get("structures", []):
                 if (rlabel and s.get("reach") != rlabel) or (pname and s.get("profile") != pname):

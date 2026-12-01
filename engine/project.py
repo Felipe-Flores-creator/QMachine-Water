@@ -14,6 +14,7 @@ import numpy as np
 from .xsection import CrossSection
 from .solver import SteadySolver, SolverMessage
 from .structures import InlineStructure
+from .crossings import structure_from_dict
 from .unsteady import default_unsteady, run_unsteady, UBC_ALLOWED
 
 FILE_VERSION = 4
@@ -30,7 +31,7 @@ class Reach:
         self.reach = reach
         self.xs = xs or []
         self.centerline = centerline  # [[x, y], ...] dibujada aguas arriba -> abajo
-        self.structures = structures or []   # [InlineStructure]
+        self.structures = structures or []   # [InlineStructure | Bridge | Culvert]
 
     def structure_map(self):
         """{i: estructura} con la estructura ubicada entre xs[i] y xs[i+1]."""
@@ -40,8 +41,21 @@ class Reach:
             for i in range(len(self.xs) - 1):
                 if self.xs[i].rs > st.rs > self.xs[i + 1].rs:
                     out[i] = st
+                    if hasattr(st, "bind"):
+                        st.bind(self.xs[i], self.xs[i + 1])
                     break
         return out
+
+    def structure_in_interval(self, rs, exclude=None):
+        """Estructura (distinta de ``exclude``) que ya ocupa el intervalo entre
+        secciones donde cae la RS ``rs``: solo cabe una por intervalo."""
+        for i in range(len(self.xs) - 1):
+            a, b = self.xs[i].rs, self.xs[i + 1].rs
+            if a > rs > b:
+                for s in self.structures:
+                    if s is not exclude and a > s.rs > b:
+                        return s
+        return None
 
     def find_structure(self, rs):
         for s in self.structures:
@@ -84,7 +98,7 @@ class Reach:
         r = cls(d.get("river", "Río"), d.get("reach", "Tramo 1"),
                 [CrossSection.from_dict(x) for x in d.get("xs", [])],
                 d.get("centerline"),
-                [InlineStructure.from_dict(s, units) for s in d.get("structures", []) or []])
+                [structure_from_dict(s, units) for s in d.get("structures", []) or []])
         r.sort()
         return r
 

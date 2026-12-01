@@ -149,6 +149,45 @@ def main():
     assert sd.lst.count() == 1 and sd.commit(True)
     sd.add_gate()
     assert sd.commit(True) and len(w.project.reaches[2].structures[0].gates) == 2
+    # ---- puentes y alcantarillas
+    w.show_crossings()
+    cd = w.windows["crossings"]
+    cd.cbReach.setCurrentIndex(0)
+    assert cd.lst.count() == 0
+    r0 = w.project.reaches[0]
+    r0.sort()
+    rs_b = 0.5 * (r0.xs[0].rs + r0.xs[1].rs)
+    rs_c = 0.5 * (r0.xs[1].rs + r0.xs[2].rs)
+    from qgis.PyQt.QtWidgets import QInputDialog
+    cdm = importlib.import_module(PKG + ".gui.crossing_dialogs")
+    warned = []
+    cdm.warn = lambda parent, text, *a: warned.append(text)
+    _orig = QInputDialog.getDouble
+    QInputDialog.getDouble = staticmethod(lambda *a, **k: (rs_b, True))
+    cd.new("bridge")
+    QInputDialog.getDouble = staticmethod(lambda *a, **k: (rs_c, True))
+    cd.new("culvert")
+    QInputDialog.getDouble = staticmethod(lambda *a, **k: (0.5 * (rs_b + r0.xs[1].rs), True))
+    cd.new("culvert")                       # mismo intervalo que el puente: rechazado
+    QInputDialog.getDouble = _orig
+    assert cd.lst.count() == 2 and any("solo cabe una" in t for t in warned), warned
+    cd.lst.setCurrentRow(0)
+    assert cd.cur.kind == "bridge" and cd.stack.currentIndex() == 0
+    cd.tblPiers.set_rows([[r0.xs[0].bank_l + 5, 1.0]])
+    assert cd.commit(True) and len(cd.cur.piers) == 1
+    cd.lst.setCurrentRow(1)
+    assert cd.cur.kind == "culvert" and cd.stack.currentIndex() == 1
+    cd.spBarrels.setValue(3)
+    assert cd.commit(True) and cd.cur.barrels == 3
+    sd.cbReach.setCurrentIndex(0)
+    assert sd.lst.count() == 0             # el editor de vertederos no los muestra
+    w.show_run()
+    w.windows["run"].run()
+    assert "Cálculo completado" in w.windows["run"].log.toPlainText()
+    kinds = {s["label"] for s in w.project.results["structures"]}
+    assert len(kinds) == 3, kinds
+    w.show_profile()
+    w.windows["profile"].redraw()
     w.show_bcs.__func__  # noqa
     w.show_xs()
     xw = w.windows["xs"]
@@ -161,7 +200,7 @@ def main():
     w.show_table()
     tw = w.windows["table"]
     tw.cbTable.setCurrentText("Estructuras en línea")
-    assert tw.tbl.rowCount() == 2
+    assert tw.tbl.rowCount() == len(w.project.results["structures"])
     tw.cbTable.setCurrentText("Uniones entre tramos")
     assert tw.tbl.rowCount() == 2
     w.show_design()

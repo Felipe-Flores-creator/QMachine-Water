@@ -437,12 +437,12 @@ class InlineStructureDialog(QDialog):
         row = 0
         if r:
             r.structures.sort(key=lambda s: -s.rs)
-            for i, st in enumerate(r.structures):
+            for i, st in enumerate(self._items()):
                 self.lst.addItem(st.label())
                 if select is not None and abs(st.rs - select) < 1e-6:
                     row = i
         self.lst.blockSignals(False)
-        if r and r.structures:
+        if r and self._items():
             self.lst.setCurrentRow(row)
             self.on_select(row)
         else:
@@ -453,8 +453,13 @@ class InlineStructureDialog(QDialog):
             return
         if self.cur is not None and not self.commit(False):
             return
+        items = self._items()
+        self.load(items[row] if 0 <= row < len(items) else None)
+
+    def _items(self):
+        """Estructuras en línea del tramo (los puentes y alcantarillas tienen su editor)."""
         r = self.reach()
-        self.load(r.structures[row] if r and 0 <= row < len(r.structures) else None)
+        return [s for s in (r.structures if r else []) if s.kind == "inline"]
 
     def _neighbors(self, st):
         r = self.reach()
@@ -720,18 +725,23 @@ class InlineStructureDialog(QDialog):
                     f["b_avg"], u, f["width"], u, f["side_z"], f["form_h"]))
         self.preview()
 
-    def _ask_rs(self, default):
+    def _ask_rs(self, default, exclude=None):
         r = self.reach()
         v, ok = QInputDialog.getDouble(self, "Estructura en línea",
                                        "River Station de la estructura (entre dos secciones):",
                                        default, -1e9, 1e9, 3)
         if not ok:
             return None
-        if r.find(v) or r.find_structure(v):
+        if r.find(v) or (r.find_structure(v) not in (None, exclude)):
             warn(self, "Ya existe una sección o estructura con RS %g." % v)
             return None
         if not any(r.xs[i].rs > v > r.xs[i + 1].rs for i in range(len(r.xs) - 1)):
             warn(self, "La RS debe quedar entre dos secciones del tramo.")
+            return None
+        other = r.structure_in_interval(v, exclude)
+        if other is not None:
+            warn(self, "Entre esas dos secciones ya está la estructura RS %s; solo cabe una "
+                       "por intervalo (agregue una sección intermedia)." % other.label())
             return None
         return v
 
@@ -751,7 +761,7 @@ class InlineStructureDialog(QDialog):
         U = next(r.xs[k] for k in range(len(r.xs) - 1) if r.xs[k].rs > rs > r.xs[k + 1].rs)
         z = round(U.ch_min + 0.6 * (U.lob_elev - U.ch_min), 3)
         ztop = round(U.zmax + 0.5, 3)
-        st = InlineStructure(rs, "Vertedero %d" % (len(r.structures) + 1),
+        st = InlineStructure(rs, "Vertedero %d" % (len(self._items()) + 1),
                              crest=[[U.sta[0], ztop], [U.bank_l, z], [U.bank_r, z],
                                     [U.sta[-1], ztop]],
                              units=self.project.units)
@@ -774,7 +784,7 @@ class InlineStructureDialog(QDialog):
     def change_rs(self):
         if self.cur is None or not self.commit(False):
             return
-        rs = self._ask_rs(self.cur.rs)
+        rs = self._ask_rs(self.cur.rs, self.cur)
         if rs is None:
             return
         self.cur.rs = rs

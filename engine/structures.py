@@ -43,6 +43,8 @@ def default_breach(units="SI"):
 
 
 class InlineStructure:
+    kind = "inline"
+
     def __init__(self, rs, name="", crest=None, weir_c=None, shape="broad", gates=None,
                  width=5.0, units="SI", breach=None):
         self.rs = float(rs)
@@ -70,7 +72,8 @@ class InlineStructure:
 
     # ------------------------------------------------------------------ I/O
     def to_dict(self):
-        return {"rs": self.rs, "name": self.name, "crest": self.crest, "shape": self.shape,
+        return {"type": "inline", "rs": self.rs, "name": self.name, "crest": self.crest,
+                "shape": self.shape,
                 "weir_c": self.weir_c, "width": self.width, "gates": self.gates,
                 "breach": self.breach}
 

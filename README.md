@@ -13,6 +13,7 @@ normal.
 | Geometric Data | **Editar > Datos geométricos** |
 | Junctions | **Editar > Uniones entre tramos** |
 | Inline Structures | **Editar > Estructuras en línea (vertederos / compuertas)** |
+| Bridges / Culverts | **Editar > Puentes y alcantarillas** |
 | Steady Flow Data + Boundary Conditions | **Editar > Datos de flujo permanente** |
 | Steady Flow Analysis | **Ejecutar > Análisis de flujo permanente** (F5) |
 | Unsteady Flow Data | **Editar > Datos de flujo no permanente** |
@@ -47,6 +48,14 @@ normal.
   **optimización del reparto de caudal** en bifurcaciones de dos tramos.
 - **Estructuras en línea**: vertedero con perfil de cresta (C·L·H^1.5, sumergencia de
   Villemonte) y compuertas (libre / orificio sumergido / vertedero sobre el umbral).
+- **Puentes** (`engine/crossings.py`): tablero con cota superior e inferior y pilas. Flujo
+  bajo por el método de energía (control crítico en la abertura, clase B) y por **Yarnell**
+  (forma de pila), tomando la respuesta de mayor energía como HEC-RAS; flujo a **presión**
+  (compuerta u orificio) y **vertimiento sobre el tablero** con sumergencia.
+- **Alcantarillas** circulares o de cajón, uno o varios barriles: control de **entrada**
+  (ecuaciones de FHWA HDS-5 con sus coeficientes por tipo de entrada) y de **salida**
+  (pérdidas de entrada, fricción y salida), el mayor de ambos; **sobrevertimiento del camino**.
+  Puentes y alcantarillas funcionan igual en flujo permanente y no permanente.
 - **Distribución horizontal de velocidades** por franjas (reparto por conveyance, como HEC-RAS).
 - **Diseño hidráulico** (`engine/design.py`): socavación por contracción (Laursen), en pilas
   (CSU/HEC-18) y en estribos (Froehlich, HIRE); canal uniforme (Manning); capacidad de
@@ -66,8 +75,8 @@ normal.
 - Almacenamiento por zona (LOB / canal / ROB, incluidas las áreas inefectivas): **balance de
   masa exacto**, informado al final de cada simulación.
 - Condiciones de borde: hidrograma de caudal o de nivel, profundidad normal, curva de
-  descarga; uniones con nivel común; caudales laterales; vertederos y compuertas con flujo en
-  ambos sentidos; **brecha** de rotura (Fread) con parámetros sugeridos por **Froehlich (2008)**.
+  descarga; uniones con nivel común; caudales laterales; vertederos, compuertas, puentes y
+  alcantarillas con flujo en ambos sentidos; **brecha** de rotura (Fread) con parámetros sugeridos por **Froehlich (2008)**.
 - Condición inicial con el motor de flujo permanente + calentamiento.
 - Resultados: envolvente máxima e instantes como perfiles (gráficos, tablas y RAS Mapper),
   hidrogramas por sección y **animación del perfil** en el tiempo.
@@ -79,10 +88,13 @@ normal.
 ```
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_engine.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_unsteady.py
+"C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_crossings.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_qgis_integration.py
 ```
 
 ## Limitaciones actuales
-No incluye (todavía) puentes ni alcantarillas, estructuras laterales ni modelación 2D. En
+No incluye (todavía) estructuras laterales ni modelación 2D. Cabe una sola estructura entre
+dos secciones (agregue una sección intermedia si necesita dos). Los puentes no modelan
+estribos esviados ni el método de momentum de HEC-RAS. En
 flujo no permanente las compuertas mantienen una abertura fija durante la simulación. Las redes deben ser dendríticas (sin lazos cerrados).
 Q-RAS no está afiliado al USACE/HEC; verifique los resultados antes de usarlos en diseño.

@@ -127,6 +127,10 @@ class GeometryEditor(QDialog):
         b.setToolTip("Vertederos y compuertas entre dos secciones")
         b.clicked.connect(lambda: self.main.show_structures())
         hb.addWidget(b)
+        b = QPushButton("Puentes y alcantarillas...")
+        b.setToolTip("Puentes con pilas y alcantarillas bajo caminos")
+        b.clicked.connect(lambda: self.main.show_crossings())
+        hb.addWidget(b)
         lv.addLayout(hb)
         split.addWidget(left)
 

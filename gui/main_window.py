@@ -115,6 +115,9 @@ class QRasMainWindow(QMainWindow):
         A["structures"] = self._act("Estructuras en línea (vertederos / compuertas)...",
                                     self.show_structures, "weir",
                                     "Estructuras en línea: vertederos y compuertas")
+        A["crossings"] = self._act("Puentes y alcantarillas...", self.show_crossings, "bridge",
+                                   "Puentes (energía, Yarnell, presión) y alcantarillas "
+                                   "(FHWA HDS-5)")
         A["design"] = self._act("Herramientas de diseño hidráulico...", self.show_design,
                                 "design", "Socavación en puentes, canal uniforme y sedimentos")
         A["run"] = self._act("Análisis de flujo permanente...", self.show_run, "run",
@@ -150,7 +153,8 @@ class QRasMainWindow(QMainWindow):
                   "close"):
             m.addSeparator() if k is None else m.addAction(self.A[k])
         m = mb.addMenu("&Editar")
-        for k in ("geom", "junctions", "structures", None, "flow", "bcs", None, "uflow"):
+        for k in ("geom", "junctions", "structures", "crossings", None, "flow", "bcs", None,
+                  "uflow"):
             m.addSeparator() if k is None else m.addAction(self.A[k])
         m = mb.addMenu("&Ejecutar")
         m.addAction(self.A["run"])
@@ -170,7 +174,8 @@ class QRasMainWindow(QMainWindow):
         tb = QToolBar(APP_NAME)
         tb.setMovable(False)
         tb.setIconSize(tb.iconSize() * 1.3)
-        for k in ("new", "open", "save", None, "geom", "junctions", "structures", "flow",
+        for k in ("new", "open", "save", None, "geom", "junctions", "structures", "crossings",
+                  "flow",
                   "uflow", None, "run", "urun", "design", None, "xs", "profile", "rating",
                   "xyz", "hydro", "table", "summary", None, "mapper"):
             tb.addSeparator() if k is None else tb.addAction(self.A[k])
@@ -405,6 +410,13 @@ class QRasMainWindow(QMainWindow):
             return
         from .network_dialogs import InlineStructureDialog
         self._window("structures", InlineStructureDialog)
+
+    def show_crossings(self):
+        if not self.project.reaches:
+            warn(self, "Primero defina la geometría (tramos y secciones).")
+            return
+        from .crossing_dialogs import CrossingDialog
+        self._window("crossings", CrossingDialog)
 
     def show_design(self):
         from .design_tools import DesignToolsWindow
