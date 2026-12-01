@@ -188,6 +188,28 @@ def main():
     assert len(kinds) == 3, kinds
     w.show_profile()
     w.windows["profile"].redraw()
+    # ---- hidrología lluvia–caudal
+    hgm = importlib.import_module(PKG + ".gui.hydrology_gui")
+    said = []
+    hgm.info = hgm.warn = lambda parent, text, *a: said.append(text)
+    w.show_hydrology()
+    hd = w.windows["hydrology"]
+    hd.cbStorm.setCurrentIndex(hd.cbStorm.findData("idf"))
+    hd.new_basin()
+    hd.new_basin()
+    assert hd.lst.count() == 2
+    hd.cbLoss.setCurrentIndex(hd.cbLoss.findData("ga"))
+    hd.cbSoil.setCurrentIndex(hd.cbSoil.findData("Franco"))
+    res = hd.compute()
+    assert res is not None and res["q_peak"] > 0
+    hd.lst.setCurrentRow(0)
+    hd.send()
+    assert any("enviados" in t for t in said), said
+    up = w.project.unsteady["bcs"][w.project.reaches[0].key]["up"]
+    assert up["type"] == "flow_hydrograph" and len(up["table"]) > 10
+    assert len(w.project.hydrology["basins"]) == 2
+    assert w.project.hydrology["basins"][1]["loss"]["method"] == "ga"
+    hd.close()
     w.show_bcs.__func__  # noqa
     w.show_xs()
     xw = w.windows["xs"]

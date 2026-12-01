@@ -110,6 +110,9 @@ class QRasMainWindow(QMainWindow):
         A["uflow"] = self._act("Datos de flujo no permanente...", self.show_uflow, "uflow",
                                "Hidrogramas, condiciones de borde y opciones del flujo "
                                "no permanente")
+        A["hydrology"] = self._act("Hidrología (lluvia–caudal)...", self.show_hydrology, "rain",
+                                   "Tormenta de diseño y subcuencas: genera los hidrogramas "
+                                   "del flujo no permanente")
         A["junctions"] = self._act("Uniones entre tramos...", self.show_junctions, "junction",
                                    "Uniones entre tramos (confluencias y bifurcaciones)")
         A["structures"] = self._act("Estructuras en línea (vertederos / compuertas)...",
@@ -154,7 +157,7 @@ class QRasMainWindow(QMainWindow):
             m.addSeparator() if k is None else m.addAction(self.A[k])
         m = mb.addMenu("&Editar")
         for k in ("geom", "junctions", "structures", "crossings", None, "flow", "bcs", None,
-                  "uflow"):
+                  "hydrology", "uflow"):
             m.addSeparator() if k is None else m.addAction(self.A[k])
         m = mb.addMenu("&Ejecutar")
         m.addAction(self.A["run"])
@@ -175,7 +178,7 @@ class QRasMainWindow(QMainWindow):
         tb.setMovable(False)
         tb.setIconSize(tb.iconSize() * 1.3)
         for k in ("new", "open", "save", None, "geom", "junctions", "structures", "crossings",
-                  "flow",
+                  "flow", "hydrology",
                   "uflow", None, "run", "urun", "design", None, "xs", "profile", "rating",
                   "xyz", "hydro", "table", "summary", None, "mapper"):
             tb.addSeparator() if k is None else tb.addAction(self.A[k])
@@ -410,6 +413,10 @@ class QRasMainWindow(QMainWindow):
             return
         from .network_dialogs import InlineStructureDialog
         self._window("structures", InlineStructureDialog)
+
+    def show_hydrology(self):
+        from .hydrology_gui import HydrologyDialog
+        self._window("hydrology", HydrologyDialog)
 
     def show_crossings(self):
         if not self.project.reaches:

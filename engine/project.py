@@ -16,6 +16,7 @@ from .solver import SteadySolver, SolverMessage
 from .structures import InlineStructure
 from .crossings import structure_from_dict
 from .unsteady import default_unsteady, run_unsteady, UBC_ALLOWED
+from .hydrology import default_hydrology
 
 FILE_VERSION = 4
 APP_NAME = "Q-RAS"
@@ -122,6 +123,7 @@ class Project:
         self.plan = {"title": "Plan 1", "regime": "subcritical",
                      "tol": None, "max_iter": 40}
         self.unsteady = default_unsteady()
+        self.hydrology = default_hydrology()
         self.results = None
         self.modified = False
 
@@ -140,6 +142,9 @@ class Project:
         for lt in self.unsteady.get("lateral", []):
             if lt.get("reach") == old:
                 lt["reach"] = new
+        for b in self.hydrology.get("basins", []):
+            if (b.get("target") or {}).get("reach") == old:
+                b["target"]["reach"] = new
         if self.results and old in self.results.get("data", {}):
             self.results["data"][new] = self.results["data"].pop(old)
         for j in self.junctions:
@@ -578,6 +583,7 @@ class Project:
                      "flows": self.flows, "bcs": self.bcs},
             "plan": self.plan,
             "unsteady": self.unsteady,
+            "hydrology": self.hydrology,
             "results": self.results,
         }
 
@@ -599,6 +605,9 @@ class Project:
         p.bcs = f.get("bcs", {})
         p.plan.update(d.get("plan", {}))
         p.unsteady.update(d.get("unsteady") or {})
+        h = d.get("hydrology") or {}
+        p.hydrology.update({k: v for k, v in h.items() if k != "storm"})
+        p.hydrology["storm"].update(h.get("storm") or {})
         p.results = d.get("results")
         p.sync_flow_tables()
         return p

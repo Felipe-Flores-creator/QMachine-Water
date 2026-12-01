@@ -423,7 +423,11 @@ class _Model:
             node = self.sL[s["seg"]]
             A = max(float(self.tab.interp(np.array([hu]), np.array([node]), ("A",))[0][0]), 1e-3)
             eg = hu + (Qcur / A) ** 2 / (2 * self.g)
+            if hasattr(st, "table_flow"):           # puentes y alcantarillas
+                return st.table_flow(eg, hd, self.g)
             return st.total_flow(eg, hd, self.g, frac)[0]
+        if hasattr(st, "table_flow"):
+            return -st.table_flow(hd, hu, self.g)
         return -st.total_flow(hd, hu, self.g, frac)[0]
 
     def breach_frac(self, s, t_h):

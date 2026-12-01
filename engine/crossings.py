@@ -123,6 +123,55 @@ class _Crossing:
         zs = [z for _, z in self.crest]
         return max(zs) if zs else None
 
+    # ------------------------------------------- tabla para flujo no permanente
+    def _table_key(self, g):
+        U, D = self._U, self._D
+        return (id(U), id(D), getattr(self, "_key", None), repr(self.to_dict()), g)
+
+    def build_rating(self, g, n_up=70, n_sub=28):
+        """Familia de curvas Q(E aguas arriba, nivel aguas abajo), como las tablas
+        de puentes y alcantarillas de HEC-RAS en flujo no permanente: el Newton
+        implícito necesita una función suave y barata."""
+        U = self._U
+        zlo = float(self.crest_min)
+        top = max([U.zmax] + [z for _, z in self.crest]) + (3.0 if self.units == "SI" else 10.0)
+        extra = [z for _, z in self.crest]
+        if self.kind == "bridge" and self.low_chord_min is not None:
+            extra.append(self.low_chord_min)
+        if self.kind == "culvert":
+            extra.append(self.inv_up + self.rise)
+        lev = np.unique(np.concatenate([np.linspace(zlo, top, n_up),
+                                        [z for z in extra if zlo < z < top]]))
+        s_ = np.linspace(0.0, 1.0, n_sub)
+        r = 1.0 - (1.0 - s_) ** 2                  # más puntos cerca de la sumergencia total
+        Q = np.zeros((len(lev), len(r)))
+        for i, e in enumerate(lev[1:], 1):
+            for j, rr in enumerate(r[:-1]):
+                Q[i, j] = self.total_flow(e, zlo + rr * (e - zlo), g)[0]
+        self._rating = {"key": self._table_key(g), "lev": lev, "r": r, "Q": Q,
+                        "zlo": zlo, "top": top}
+        return self._rating
+
+    def table_flow(self, eg, tw, g):
+        """Caudal interpolado de la familia de curvas (solo flujo no permanente)."""
+        T = getattr(self, "_rating", None)
+        if T is None or T["key"] != self._table_key(g):
+            T = self.build_rating(g)
+        zlo = T["zlo"]
+        if eg <= zlo:
+            return 0.0
+        if eg >= T["top"]:
+            return self.total_flow(eg, tw, g)[0]
+        lev, r, Q = T["lev"], T["r"], T["Q"]
+        i = min(max(int(np.searchsorted(lev, eg)) - 1, 0), len(lev) - 2)
+        fi = (eg - lev[i]) / (lev[i + 1] - lev[i])
+        rr = min(max((tw - zlo) / (eg - zlo), 0.0), 1.0)
+        j = min(max(int(np.searchsorted(r, rr)) - 1, 0), len(r) - 2)
+        fj = (rr - r[j]) / (r[j + 1] - r[j])
+        q0 = Q[i, j] + fj * (Q[i, j + 1] - Q[i, j])
+        q1 = Q[i + 1, j] + fj * (Q[i + 1, j + 1] - Q[i + 1, j])
+        return float(q0 + fi * (q1 - q0))
+
     @property
     def weir_crest(self):
         zs = [z for _, z in self.crest]

@@ -16,6 +16,7 @@ normal.
 | Bridges / Culverts | **Editar > Puentes y alcantarillas** |
 | Steady Flow Data + Boundary Conditions | **Editar > Datos de flujo permanente** |
 | Steady Flow Analysis | **Ejecutar > Análisis de flujo permanente** (F5) |
+| Basin model (HEC-HMS, simplificado) | **Editar > Hidrología (lluvia–caudal)** |
 | Unsteady Flow Data | **Editar > Datos de flujo no permanente** |
 | Unsteady Flow Analysis | **Ejecutar > Análisis de flujo no permanente** (F6) |
 | Stage and Flow Hydrographs / animación | **Ver > Hidrogramas y animación** |
@@ -84,11 +85,22 @@ normal.
   pruebas de conservación, onda de crecida, supercrítico, resalto, red y rotura de presa
   (`tests/test_unsteady.py`).
 
+### Hidrología lluvia–caudal (`engine/hydrology.py`)
+- **Tormenta de diseño**: tabla de lluvia, distribución **SCS tipo II** de 24 h o **bloques
+  alternos** desde una curva IDF i = a/(d+b)^c.
+- **Pérdidas** por subcuenca: **número de curva SCS** (λ ajustable), **Green-Ampt** con
+  encharcamiento (texturas de Rawls et al., 1983) o pérdida inicial y constante; % impermeable.
+- **Hidrograma unitario adimensional del SCS** (t_lag = 0,6·Tc, volumen exacto), Tc por
+  California o Kirpich; **caudal base** constante o con recesión.
+- Los hidrogramas se envían al flujo no permanente como condición de borde aguas arriba o
+  caudal lateral (varias subcuencas en un punto se suman). Validado en `tests/test_hydrology.py`.
+
 ## Pruebas
 ```
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_engine.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_unsteady.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_crossings.py
+"C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_hydrology.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_qgis_integration.py
 ```
 

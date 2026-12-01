@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Editor de puentes y alcantarillas (equivalente al "Bridge/Culvert Data" del
 editor geométrico de HEC-RAS)."""
+import numpy as np
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QGridLayout, QGroupBox, QLabel, QListWidget,
@@ -100,6 +101,7 @@ class CrossingDialog(QDialog):
         self.spBWc = spin(1.44, 0.1, 10, 3, 0.05)
         gl.addWidget(self.spBWc, 0, 3)
         self.tblDeck = StaElevTable(("Estación", "Cota superior", "Cota inferior"))
+        self.tblDeck.setMinimumHeight(115)
         gl.addWidget(self.tblDeck, 1, 0, 1, 4)
         b = QPushButton("Tablero horizontal...")
         b.setToolTip("Tablero a cotas fijas que cubre toda la sección aguas arriba")
@@ -110,6 +112,7 @@ class CrossingDialog(QDialog):
         gb = QGroupBox("Pilas")
         gl = QGridLayout(gb)
         self.tblPiers = StaElevTable(("Estación del eje", "Ancho"))
+        self.tblPiers.setMinimumHeight(95)
         gl.addWidget(self.tblPiers, 0, 0, 1, 4)
         b = QPushButton("Distribuir pilas...")
         b.setToolTip("Reparte N pilas iguales entre las bancas del cauce principal")
@@ -344,7 +347,16 @@ class CrossingDialog(QDialog):
 
     @staticmethod
     def _mid(U):
-        return 0.5 * (U.bank_l + U.bank_r) if U is not None else 0.0
+        """Estación del punto más bajo del cauce principal (ahí van los barriles)."""
+        if U is None:
+            return 0.0
+        x, z = np.asarray(U._x, float), np.asarray(U._z, float)
+        inch = (x >= U.bank_l) & (x <= U.bank_r)
+        if not inch.any():
+            return 0.5 * (U.bank_l + U.bank_r)
+        zm = z[inch].min()
+        xs = x[inch][z[inch] <= zm + 1e-6]
+        return float(0.5 * (xs.min() + xs.max()))
 
     def _cshape_changed(self, *_):
         shape = self.cbCShape.currentData()
@@ -488,7 +500,6 @@ class CrossingDialog(QDialog):
             gradient_fill(ax, U._x, zb, U._z, C_GROUND_FILL, C_GROUND_DARK, zorder=1)
             ax.plot(U._x, U._z, "-", color=C_GROUND, lw=1.5,
                     label="Terreno RS %s (aguas arriba)" % U.rs_label(), zorder=4)
-        import numpy as np
         if st.kind == "bridge" and len(st.deck) >= 2:
             s = [d[0] for d in st.deck]
             hi = [d[1] for d in st.deck]
@@ -544,10 +555,10 @@ class CrossingDialog(QDialog):
                     ax.axhline(s["tw"], color="#1565c0", lw=1.0, ls="--", alpha=0.6, zorder=9,
                                label="W.S. aguas abajo %s" % s.get("profile", ""))
         ax.set_aspect("auto")
-        ax.set_xlabel("Estación (%s)" % u)
+        ax.set_xlabel("Estación (%s) – vista mirando aguas abajo" % u)
         ax.set_ylabel("Elevación (%s)" % u)
         style_axes(ax, "%s RS %s" % ("Puente" if st.kind == "bridge" else "Alcantarilla",
-                                     st.label()), "vista mirando aguas abajo")
+                                     st.label()))
         style_legend(ax, "upper right")
         self.plot.draw()
 
