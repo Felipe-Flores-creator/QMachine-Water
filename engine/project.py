@@ -14,8 +14,9 @@ import numpy as np
 from .xsection import CrossSection
 from .solver import SteadySolver, SolverMessage
 from .structures import InlineStructure
+from .unsteady import default_unsteady, run_unsteady, UBC_ALLOWED
 
-FILE_VERSION = 3
+FILE_VERSION = 4
 APP_NAME = "Q-RAS"
 REGIMES = ("subcritical", "supercritical", "mixed")
 REGIME_LABELS = {"subcritical": "Subcrítico", "supercritical": "Supercrítico",
@@ -106,6 +107,7 @@ class Project:
         self.bcs = {}         # key -> {"up": [{type, value}], "dn": [...]}
         self.plan = {"title": "Plan 1", "regime": "subcritical",
                      "tol": None, "max_iter": 40}
+        self.unsteady = default_unsteady()
         self.results = None
         self.modified = False
 
@@ -118,9 +120,12 @@ class Project:
 
     def rename_reach_key(self, old, new):
         """Actualiza las referencias a un tramo renombrado."""
-        for dct in (self.flows, self.bcs):
+        for dct in (self.flows, self.bcs, self.unsteady["bcs"], self.unsteady["initial_q"]):
             if old in dct:
                 dct[new] = dct.pop(old)
+        for lt in self.unsteady.get("lateral", []):
+            if lt.get("reach") == old:
+                lt["reach"] = new
         if self.results and old in self.results.get("data", {}):
             self.results["data"][new] = self.results["data"].pop(old)
         for j in self.junctions:
@@ -169,6 +174,51 @@ class Project:
                 while len(lst) < n:
                     lst.append(copy.deepcopy(lst[-1]) if lst else default)
                 bc[side] = lst[:n]
+
+    def sync_unsteady(self):
+        """Crea las condiciones de borde no permanentes que falten en los extremos
+        libres de cada tramo (los conectados a uniones no llevan condición)."""
+        U = self.unsteady
+        for k, v in default_unsteady().items():
+            U.setdefault(k, v)
+        keys = {r.key for r in self.reaches}
+        for dct in (U["bcs"], U["initial_q"]):
+            for k in list(dct):
+                if k not in keys:
+                    del dct[k]
+        U["lateral"] = [lt for lt in U.get("lateral", []) if lt.get("reach") in keys]
+        dur = float(U.get("duration_h") or 24.0)
+        for r in self.reaches:
+            bc = U["bcs"].setdefault(r.key, {"up": None, "dn": None})
+            for side in ("up", "dn"):
+                j = self.junction_up_of(r.key) if side == "up" else self.junction_down_of(r.key)
+                if j is not None:
+                    continue
+                cur = bc.get(side)
+                if cur and cur.get("type") in UBC_ALLOWED[side]:
+                    continue
+                if side == "up":
+                    q0 = 1.0
+                    if self.flows.get(r.key) and r.xs:
+                        try:
+                            q0 = max(float(self.xs_flows(r, 0)[0]), 1e-3)
+                        except (IndexError, ValueError):
+                            pass
+                    bc[side] = {"type": "flow_hydrograph", "table": [[0.0, q0], [dur, q0]]}
+                else:
+                    S = 0.001
+                    sbc = (self.bcs.get(r.key) or {}).get("dn") or []
+                    if sbc and sbc[0].get("type") == "normal" and sbc[0].get("value"):
+                        S = float(sbc[0]["value"])
+                    bc[side] = {"type": "normal", "value": S}
+
+    def compute_unsteady(self, log=None, progress=None, cancel=None):
+        """Ejecuta la simulación de flujo no permanente. Devuelve (ok, mensajes)."""
+        ok, msgs, res = run_unsteady(self, log, progress, cancel)
+        if res is not None:
+            self.results = res
+            self.modified = True
+        return ok and res is not None, msgs
 
     def xs_flows(self, reach, p):
         """Caudal del perfil p en cada sección del tramo (orden aguas
@@ -513,6 +563,7 @@ class Project:
             "flow": {"title": self.flow_title, "profiles": self.profiles,
                      "flows": self.flows, "bcs": self.bcs},
             "plan": self.plan,
+            "unsteady": self.unsteady,
             "results": self.results,
         }
 
@@ -533,6 +584,7 @@ class Project:
         p.flows = f.get("flows", {})
         p.bcs = f.get("bcs", {})
         p.plan.update(d.get("plan", {}))
+        p.unsteady.update(d.get("unsteady") or {})
         p.results = d.get("results")
         p.sync_flow_tables()
         return p

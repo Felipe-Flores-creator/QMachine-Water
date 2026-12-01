@@ -90,11 +90,13 @@ class _ResultWindow(QDialog):
                    if self.lstProf.item(i).checkState() == Qt.CheckState.Checked}
         self.lstProf.clear()
         profs = (p.results or {}).get("profiles", [])
+        unsteady = (p.results or {}).get("kind") == "unsteady"
         for j, name in enumerate(profs):
             it = QListWidgetItem(name)
             if self.multi_profile:
                 it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                st = name in checked if checked else True
+                # en flujo no permanente se parte solo con la envolvente máxima
+                st = name in checked if checked else (j == 0 if unsteady else True)
                 it.setCheckState(Qt.CheckState.Checked if st else Qt.CheckState.Unchecked)
             self.lstProf.addItem(it)
         if not self.multi_profile and profs:

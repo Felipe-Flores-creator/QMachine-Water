@@ -107,6 +107,9 @@ class QRasMainWindow(QMainWindow):
         A["flow"] = self._act("Datos de flujo permanente...", self.show_flow, "flow",
                               "Editar/ingresar datos de flujo permanente")
         A["bcs"] = self._act("Condiciones de borde...", self.show_bcs)
+        A["uflow"] = self._act("Datos de flujo no permanente...", self.show_uflow, "uflow",
+                               "Hidrogramas, condiciones de borde y opciones del flujo "
+                               "no permanente")
         A["junctions"] = self._act("Uniones entre tramos...", self.show_junctions, "junction",
                                    "Uniones entre tramos (confluencias y bifurcaciones)")
         A["structures"] = self._act("Estructuras en línea (vertederos / compuertas)...",
@@ -116,6 +119,12 @@ class QRasMainWindow(QMainWindow):
                                 "design", "Socavación en puentes, canal uniforme y sedimentos")
         A["run"] = self._act("Análisis de flujo permanente...", self.show_run, "run",
                              "Ejecutar análisis de flujo permanente", "F5")
+        A["urun"] = self._act("Análisis de flujo no permanente...", self.show_urun, "urun",
+                              "Ejecutar la simulación de flujo no permanente "
+                              "(crecidas, roturas de presa)", "F6")
+        A["hydro"] = self._act("Hidrogramas y animación...", self.show_hydro, "hydro",
+                               "Hidrogramas en cada sección y animación del perfil en el "
+                               "tiempo")
         A["xs"] = self._act("Secciones transversales...", self.show_xs, "xsplot",
                             "Ver secciones transversales")
         A["profile"] = self._act("Perfiles longitudinales...", self.show_profile, "profile",
@@ -141,14 +150,15 @@ class QRasMainWindow(QMainWindow):
                   "close"):
             m.addSeparator() if k is None else m.addAction(self.A[k])
         m = mb.addMenu("&Editar")
-        for k in ("geom", "junctions", "structures", None, "flow", "bcs"):
+        for k in ("geom", "junctions", "structures", None, "flow", "bcs", None, "uflow"):
             m.addSeparator() if k is None else m.addAction(self.A[k])
         m = mb.addMenu("&Ejecutar")
         m.addAction(self.A["run"])
+        m.addAction(self.A["urun"])
         m.addSeparator()
         m.addAction(self.A["design"])
         m = mb.addMenu("&Ver")
-        for k in ("xs", "profile", "rating", "xyz", None, "table", "summary"):
+        for k in ("xs", "profile", "rating", "xyz", "hydro", None, "table", "summary"):
             m.addSeparator() if k is None else m.addAction(self.A[k])
         m = mb.addMenu("&GIS")
         m.addAction(self.A["mapper"])
@@ -160,9 +170,9 @@ class QRasMainWindow(QMainWindow):
         tb = QToolBar(APP_NAME)
         tb.setMovable(False)
         tb.setIconSize(tb.iconSize() * 1.3)
-        for k in ("new", "open", "save", None, "geom", "junctions", "structures", "flow", None,
-                  "run", "design", None, "xs", "profile", "rating", "xyz", "table", "summary",
-                  None, "mapper"):
+        for k in ("new", "open", "save", None, "geom", "junctions", "structures", "flow",
+                  "uflow", None, "run", "urun", "design", None, "xs", "profile", "rating",
+                  "xyz", "hydro", "table", "summary", None, "mapper"):
             tb.addSeparator() if k is None else tb.addAction(self.A[k])
         self.addToolBar(tb)
 
@@ -173,7 +183,8 @@ class QRasMainWindow(QMainWindow):
         bold.setBold(True)
         self.lbl = {}
         rows = (("project", "Proyecto:"), ("plan", "Plan:"), ("geom", "Geometría:"),
-                ("flow", "Flujo permanente:"), ("results", "Resultados:"),
+                ("flow", "Flujo permanente:"), ("uflow", "Flujo no permanente:"),
+                ("results", "Resultados:"),
                 ("desc", "Descripción:"))
         for i, (k, t) in enumerate(rows):
             l = QLabel(t)
@@ -212,10 +223,18 @@ class QRasMainWindow(QMainWindow):
                                  (p.geom_title, len(p.reaches), p.all_xs_count(), extra))
         self.lbl["flow"].setText("%s  –  %d perfil(es): %s" %
                                  (p.flow_title, p.n_profiles(), ", ".join(p.profiles)))
+        U = p.unsteady
+        nbc = sum(1 for bc in U.get("bcs", {}).values() for v in bc.values() if v)
+        self.lbl["uflow"].setText("%s  –  %g h, %d condición(es) de borde, %d caudal(es) "
+                                  "lateral(es)" % (U.get("title", ""), U.get("duration_h", 0),
+                                                   nbc, len(U.get("lateral", []))))
         if p.results:
             nw = sum(1 for m in p.results.get("messages", []) if m[0] == "warn")
-            self.lbl["results"].setText("Calculado %s  –  %d advertencia(s)" %
-                                        (p.results.get("time", "")[:19].replace("T", " "), nw))
+            kind = ("No permanente" if p.results.get("kind") == "unsteady"
+                    else "Permanente")
+            self.lbl["results"].setText("%s, calculado %s  –  %d advertencia(s)" %
+                                        (kind, p.results.get("time", "")[:19].replace("T", " "),
+                                         nw))
         else:
             self.lbl["results"].setText("(sin resultados)")
         self.lbl["desc"].setText(p.description)
@@ -415,6 +434,34 @@ class QRasMainWindow(QMainWindow):
             except RuntimeError:
                 pass
         self._window("run", RunDialog)
+
+    def show_uflow(self):
+        if not self.project.reaches:
+            warn(self, "Primero defina la geometría (tramos y secciones).")
+            return
+        from .unsteady_gui import UnsteadyFlowEditor
+        self._window("uflow", UnsteadyFlowEditor)
+
+    def show_urun(self):
+        if not self.project.reaches:
+            warn(self, "Primero defina la geometría (tramos y secciones).")
+            return
+        self._commit_editors()
+        w = self.windows.get("uflow")
+        if w is not None:
+            try:
+                if w.isVisible() and not w.apply(True):
+                    return
+            except RuntimeError:
+                pass
+        from .unsteady_gui import UnsteadyRunDialog
+        self._window("urun", UnsteadyRunDialog)
+
+    def show_hydro(self):
+        if not self.project.reaches:
+            return
+        from .unsteady_gui import HydrographWindow
+        self._window("hydro", HydrographWindow)
 
     def _need_results(self):
         if not self.project.results:

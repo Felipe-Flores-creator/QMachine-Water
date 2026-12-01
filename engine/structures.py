@@ -16,17 +16,35 @@ Hidráulica (flujo permanente, régimen subcrítico):
   * El nivel aguas arriba es el mayor entre el que exige la estructura y el que
     da la ecuación de energía sin estructura (estructura ahogada), igual que
     HEC-RAS cuando la estructura queda sumergida.
+
+Rotura (brecha) – solo en flujo no permanente:
+  * Brecha trapecial que crece linealmente en el tiempo de formación, desde la
+    cota de coronamiento hasta la cota de fondo final y desde ancho 0 hasta el
+    ancho de fondo final (como la progresión lineal de HEC-RAS).
+  * Caudal por la brecha (Fread, DAMBRK/BREACH):
+        Qb = Cb · (b·H^1.5 + 0.79·z·H^2.5) · fs(Villemonte)
+    con b el ancho de fondo, z el talud lateral (H:V) y H la carga sobre el
+    fondo de la brecha. El tramo de cresta ocupado por la brecha deja de
+    funcionar como vertedero.
 """
 import math
 
 WEIR_SHAPES = {"broad": "Cresta ancha", "ogee": "Ogee (perfil Creager)", "sharp": "Pared delgada"}
 WEIR_DEFAULT_C = {"SI": {"broad": 1.44, "ogee": 2.10, "sharp": 1.84},
                   "US": {"broad": 2.60, "ogee": 3.80, "sharp": 3.33}}
+BREACH_DEFAULT_C = {"SI": 1.44, "US": 2.60}
+BREACH_SIDE_RATIO = 0.79      # C2/C1 de Fread (3,1 y 2,45 en unidades inglesas)
+
+
+def default_breach(units="SI"):
+    return {"enabled": False, "trigger": "time", "t_start_h": 0.0, "ws_trigger": None,
+            "form_h": 0.5, "bottom_el": None, "width": 10.0, "side_z": 1.0,
+            "center": None, "coef": BREACH_DEFAULT_C.get(units, 1.44)}
 
 
 class InlineStructure:
     def __init__(self, rs, name="", crest=None, weir_c=None, shape="broad", gates=None,
-                 width=5.0, units="SI"):
+                 width=5.0, units="SI", breach=None):
         self.rs = float(rs)
         self.name = name or ""
         self.crest = [[float(s), float(z)] for s, z in (crest or [])]
@@ -46,16 +64,21 @@ class InlineStructure:
                 "co": float(g.get("co", 0.8)),
             })
         self.crest.sort(key=lambda p: p[0])
+        self.breach = default_breach(units)
+        if breach:
+            self.breach.update({k: v for k, v in breach.items() if k in self.breach})
 
     # ------------------------------------------------------------------ I/O
     def to_dict(self):
         return {"rs": self.rs, "name": self.name, "crest": self.crest, "shape": self.shape,
-                "weir_c": self.weir_c, "width": self.width, "gates": self.gates}
+                "weir_c": self.weir_c, "width": self.width, "gates": self.gates,
+                "breach": self.breach}
 
     @classmethod
     def from_dict(cls, d, units="SI"):
         return cls(d["rs"], d.get("name", ""), d.get("crest"), d.get("weir_c"),
-                   d.get("shape", "broad"), d.get("gates"), d.get("width", 5.0), units)
+                   d.get("shape", "broad"), d.get("gates"), d.get("width", 5.0), units,
+                   d.get("breach"))
 
     def label(self):
         s = ("%.4f" % self.rs).rstrip("0").rstrip(".")
@@ -87,9 +110,11 @@ class InlineStructure:
         r = min(hd / hu, 1.0)
         return max(1.0 - r ** 1.5, 0.0) ** 0.385
 
-    def weir_flow(self, eg, tw):
+    def weir_flow(self, eg, tw, exclude=None):
         """Caudal sobre la cresta del vertedero para la energía aguas arriba
-        ``eg`` y el nivel aguas abajo ``tw``. Devuelve (Q, sumergencia máx)."""
+        ``eg`` y el nivel aguas abajo ``tw``. ``exclude`` = (a, b): tramo de
+        estaciones que no vierte (ocupado por una brecha).
+        Devuelve (Q, sumergencia máx)."""
         if len(self.crest) < 2:
             return 0.0, 0.0
         q = 0.0
@@ -101,6 +126,10 @@ class InlineStructure:
             nsub = 8
             for k in range(nsub):
                 zm = z1 + (z2 - z1) * (k + 0.5) / nsub
+                if exclude is not None:
+                    sm = s1 + L * (k + 0.5) / nsub
+                    if exclude[0] <= sm <= exclude[1]:
+                        continue
                 hu = eg - zm
                 if hu <= 0:
                     continue
@@ -135,10 +164,73 @@ class InlineStructure:
                 mode = "orificio sumergido"
         return Q, mode
 
-    def total_flow(self, eg, tw, g):
-        qw, sub = self.weir_flow(eg, tw)
+    def total_flow(self, eg, tw, g, breach_frac=None):
+        """Caudal total. ``breach_frac`` (0–1) = avance de la brecha (solo en
+        flujo no permanente); None o 0 = sin brecha."""
+        exclude = None
+        qb = 0.0
+        if breach_frac:
+            zb, b, top_w, center = self.breach_geometry(breach_frac)
+            exclude = (center - 0.5 * top_w, center + 0.5 * top_w)
+            qb = self.breach_flow(eg, tw, breach_frac)
+        qw, sub = self.weir_flow(eg, tw, exclude)
         qg, mode = self.gate_flow(eg, tw, g)
-        return qw + qg, qw, qg, sub, mode
+        return qw + qg + qb, qw, qg, sub, mode
+
+    # ---------------------------------------------------------------- brecha
+    @property
+    def has_breach(self):
+        return bool(self.breach.get("enabled")) and self.breach_bottom is not None
+
+    @property
+    def breach_center(self):
+        c = self.breach.get("center")
+        if c is None:
+            c = 0.5 * (self.crest[0][0] + self.crest[-1][0]) if self.crest else 0.0
+        return float(c)
+
+    @property
+    def breach_top(self):
+        """Cota de la cresta en el centro de la brecha (donde empieza la rotura)."""
+        if len(self.crest) >= 2:
+            xs = [c[0] for c in self.crest]
+            zs = [c[1] for c in self.crest]
+            x = min(max(self.breach_center, xs[0]), xs[-1])
+            for i in range(len(xs) - 1):
+                if xs[i] <= x <= xs[i + 1]:
+                    dx = xs[i + 1] - xs[i]
+                    return zs[i] if dx <= 0 else zs[i] + (zs[i + 1] - zs[i]) * (x - xs[i]) / dx
+        return self.crest_min
+
+    @property
+    def breach_bottom(self):
+        b = self.breach.get("bottom_el")
+        if b is None:
+            return None
+        return float(b)
+
+    def breach_geometry(self, frac):
+        """(cota de fondo, ancho de fondo, ancho superior, estación del centro)
+        de la brecha con avance ``frac`` (0–1)."""
+        frac = min(max(float(frac), 0.0), 1.0)
+        top = self.breach_top
+        zb = top - frac * (top - self.breach_bottom)
+        b = frac * max(float(self.breach.get("width") or 0.0), 0.0)
+        zs = max(float(self.breach.get("side_z") or 0.0), 0.0)
+        top_w = b + 2.0 * zs * (top - zb)
+        return zb, b, top_w, self.breach_center
+
+    def breach_flow(self, eg, tw, frac):
+        if not self.has_breach or frac <= 0:
+            return 0.0
+        zb, b, _, _ = self.breach_geometry(frac)
+        h = eg - zb
+        if h <= 0:
+            return 0.0
+        zs = max(float(self.breach.get("side_z") or 0.0), 0.0)
+        c = float(self.breach.get("coef") or 1.44)
+        f = self._submergence(h, tw - zb)
+        return c * (b * h ** 1.5 + BREACH_SIDE_RATIO * zs * h ** 2.5) * f
 
     def headwater(self, U, Q, tw, solver):
         """Nivel de agua en la sección aguas arriba (U) que hace pasar el

@@ -31,6 +31,11 @@ class QRasPlugin:
         self._add(icon("geometry"), "Datos geométricos", lambda: self._go("show_geometry"))
         self._add(icon("flow"), "Datos de flujo permanente", lambda: self._go("show_flow"))
         self._add(icon("run"), "Análisis de flujo permanente", lambda: self._go("show_run"))
+        self._add(icon("uflow"), "Datos de flujo no permanente", lambda: self._go("show_uflow"),
+                  False)
+        self._add(icon("urun"), "Análisis de flujo no permanente (crecidas, roturas de presa)",
+                  lambda: self._go("show_urun"))
+        self._add(icon("hydro"), "Hidrogramas y animación", lambda: self._go("show_hydro"))
         self._add(icon("xsplot"), "Secciones transversales", lambda: self._go("show_xs"))
         self._add(icon("profile"), "Perfil longitudinal", lambda: self._go("show_profile"))
         self._add(icon("mapper"), "RAS Mapper", lambda: self._go("show_mapper"))

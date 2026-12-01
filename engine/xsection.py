@@ -307,9 +307,13 @@ class CrossSection:
         wet = (t > 0) & ~dry
         wet_l = float(wl[wet].min()) if wet.any() else None
         wet_r = float(wr[wet].max()) if wet.any() else None
+        # Área mojada por zona incluyendo las áreas inefectivas (almacenan agua
+        # aunque no conduzcan caudal); excluye lo que está detrás de un dique.
+        Aw_s = np.bincount(self._sub, weights=a * (~dry), minlength=nsub)
+        Aw_z = [float(Aw_s[self._sub_zone == zz].sum()) for zz in range(3)]
         return {
             "A": A_t, "K": K_t, "P": sum(P_z), "T": sum(T_z),
-            "A_z": A_z, "K_z": K_z, "P_z": P_z, "T_z": T_z,
+            "A_z": A_z, "K_z": K_z, "P_z": P_z, "T_z": T_z, "Aw_z": Aw_z,
             "alpha": alpha, "mom": float(np.sum(m * actf)),
             "T_wet": float(np.sum(t * (~dry))),
             "wet_l": wet_l, "wet_r": wet_r,

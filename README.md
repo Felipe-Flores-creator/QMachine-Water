@@ -1,8 +1,9 @@
 # Q-RAS – Modelación hidráulica 1D estilo HEC-RAS para QGIS
 
 Plugin para QGIS 4 (compatible también con QGIS ≥ 3.34) que reproduce el flujo de trabajo de
-HEC-RAS para **flujo permanente 1D**, con redes de ríos, estructuras en línea y herramientas
-de diseño hidráulico.
+HEC-RAS para **flujo permanente y no permanente 1D**, con redes de ríos, estructuras en línea,
+rotura de presas y herramientas de diseño hidráulico. Pensado para funcionar bien en un PC
+normal.
 
 ## Flujo de trabajo (igual que en HEC-RAS)
 
@@ -14,6 +15,10 @@ de diseño hidráulico.
 | Inline Structures | **Editar > Estructuras en línea (vertederos / compuertas)** |
 | Steady Flow Data + Boundary Conditions | **Editar > Datos de flujo permanente** |
 | Steady Flow Analysis | **Ejecutar > Análisis de flujo permanente** (F5) |
+| Unsteady Flow Data | **Editar > Datos de flujo no permanente** |
+| Unsteady Flow Analysis | **Ejecutar > Análisis de flujo no permanente** (F6) |
+| Stage and Flow Hydrographs / animación | **Ver > Hidrogramas y animación** |
+| Dam Breach (Inline Structure) | **Editar > Estructuras en línea**, grupo *Rotura (brecha)* |
 | Hydraulic Design Functions | **Ejecutar > Herramientas de diseño hidráulico** |
 | Cross Section / Profile / Rating Curve / X-Y-Z Plot | Menú **Ver** |
 | Profile Output Table (Standard Table 1, 2…) | **Ver > Tablas de resultados** |
@@ -50,13 +55,34 @@ de diseño hidráulico.
 - Áreas inefectivas, diques (levees), n horizontal, muros verticales en extremos, interpolación de secciones.
 - Unidades SI o US Customary.
 
+### Flujo no permanente (`engine/unsteady.py`)
+- Ecuaciones de **Saint-Venant** completas en **malla alternada semi-implícita**: niveles en las
+  secciones y velocidades entre ellas; advección descentrada que conserva el momentum
+  (Stelling & Duinmeijer, 2003); gravedad y fricción implícitas; sistema de niveles resuelto
+  con el **Newton anidado de Casulli** (matriz M, converge siempre).
+- Diseñado para los casos en que el esquema de Preissmann de HEC-RAS suele fallar:
+  **pendientes fuertes, régimen mixto con resaltos móviles, roturas de presa y cauces que se
+  secan**. Δt automático (Courant de la velocidad ≤ 0,9) con el Δt del usuario como máximo.
+- Almacenamiento por zona (LOB / canal / ROB, incluidas las áreas inefectivas): **balance de
+  masa exacto**, informado al final de cada simulación.
+- Condiciones de borde: hidrograma de caudal o de nivel, profundidad normal, curva de
+  descarga; uniones con nivel común; caudales laterales; vertederos y compuertas con flujo en
+  ambos sentidos; **brecha** de rotura (Fread) con parámetros sugeridos por **Froehlich (2008)**.
+- Condición inicial con el motor de flujo permanente + calentamiento.
+- Resultados: envolvente máxima e instantes como perfiles (gráficos, tablas y RAS Mapper),
+  hidrogramas por sección y **animación del perfil** en el tiempo.
+- Validado contra la solución exacta de **Stoker** (rotura instantánea con choque) y con
+  pruebas de conservación, onda de crecida, supercrítico, resalto, red y rotura de presa
+  (`tests/test_unsteady.py`).
+
 ## Pruebas
 ```
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_engine.py
+"C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_unsteady.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_qgis_integration.py
 ```
 
 ## Limitaciones actuales
-No incluye (todavía) puentes ni alcantarillas, estructuras laterales, flujo no permanente ni
-modelación 2D. Las redes deben ser dendríticas (sin lazos cerrados).
+No incluye (todavía) puentes ni alcantarillas, estructuras laterales ni modelación 2D. En
+flujo no permanente las compuertas mantienen una abertura fija durante la simulación. Las redes deben ser dendríticas (sin lazos cerrados).
 Q-RAS no está afiliado al USACE/HEC; verifique los resultados antes de usarlos en diseño.

@@ -9,7 +9,8 @@ from qgis.PyQt.QtWidgets import (
     QComboBox, QInputDialog, QSplitter, QWidget, QDoubleSpinBox)
 
 from ..engine.project import detect_junctions
-from ..engine.structures import InlineStructure, WEIR_SHAPES, WEIR_DEFAULT_C
+from ..engine.structures import (InlineStructure, WEIR_SHAPES, WEIR_DEFAULT_C,
+                                 BREACH_DEFAULT_C)
 from .common import (PlotWidget, spin, item, parse_float, warn, ask, info, style_axes,
                      style_legend, gradient_fill, C_GROUND, C_GROUND_FILL, C_GROUND_DARK,
                      C_STRUCT)
@@ -329,6 +330,54 @@ class InlineStructureDialog(QDialog):
         hb.addStretch(1)
         gl.addLayout(hb)
         mv.addWidget(gb, 2)
+        gb = QGroupBox("Rotura (brecha) – solo en flujo no permanente")
+        gb.setCheckable(True)
+        gb.setChecked(False)
+        self.gbBreach = gb
+        gl = QGridLayout(gb)
+        gl.addWidget(QLabel("Inicio:"), 0, 0)
+        self.cbTrig = QComboBox()
+        self.cbTrig.addItem("A una hora fija", "time")
+        self.cbTrig.addItem("Cuando el nivel aguas arriba llega a", "ws")
+        gl.addWidget(self.cbTrig, 0, 1)
+        self.spTrigT = spin(0, 0, 1e5, 2)
+        self.spTrigT.setSuffix(" h")
+        gl.addWidget(self.spTrigT, 0, 2)
+        self.spTrigZ = spin(0, -1e5, 1e5, 3)
+        gl.addWidget(self.spTrigZ, 0, 3)
+        self.cbTrig.currentIndexChanged.connect(self._trig_changed)
+        gl.addWidget(QLabel("Formación (h):"), 1, 0)
+        self.spForm = spin(0.5, 0.001, 1000, 3, 0.1)
+        gl.addWidget(self.spForm, 1, 1)
+        gl.addWidget(QLabel("Cota de fondo final:"), 1, 2)
+        self.spBot = spin(0, -1e5, 1e5, 3)
+        gl.addWidget(self.spBot, 1, 3)
+        gl.addWidget(QLabel("Ancho de fondo final:"), 2, 0)
+        self.spBw = spin(10, 0, 1e5, 2)
+        gl.addWidget(self.spBw, 2, 1)
+        gl.addWidget(QLabel("Talud lateral (H:V):"), 2, 2)
+        self.spBz = spin(1.0, 0, 10, 2, 0.1)
+        gl.addWidget(self.spBz, 2, 3)
+        self.chkCenter = QCheckBox("Centro en la estación:")
+        self.chkCenter.setToolTip("Si no se marca, la brecha se ubica al centro de la cresta")
+        gl.addWidget(self.chkCenter, 3, 0)
+        self.spCenter = spin(0, -1e7, 1e7, 2)
+        gl.addWidget(self.spCenter, 3, 1)
+        self.chkCenter.toggled.connect(self.spCenter.setEnabled)
+        gl.addWidget(QLabel("Coef. de vertedero:"), 3, 2)
+        self.spBc = spin(1.44, 0.1, 10, 3, 0.05)
+        gl.addWidget(self.spBc, 3, 3)
+        b = QPushButton("Sugerir con Froehlich (2008)...")
+        b.setToolTip("Calcula ancho, talud y tiempo de formación con las ecuaciones de "
+                     "Froehlich (2008) a partir del volumen embalsado y la altura de la brecha")
+        b.clicked.connect(self.suggest_breach)
+        gl.addWidget(b, 4, 0, 1, 2)
+        self.btnFro = b
+        lb = QLabel("<i>Q = C·(b·H<sup>1.5</sup> + 0,79·z·H<sup>2.5</sup>); crece en forma "
+                    "lineal desde el coronamiento.</i>")
+        lb.setWordWrap(True)
+        gl.addWidget(lb, 4, 2, 1, 2)
+        mv.addWidget(gb, 0)
         lb = QLabel("<i>Vertedero: Q = C·L·H<sup>1.5</sup> con sumergencia de Villemonte. "
                     "Compuerta: libre Q = Cd·W·B·√(2gH); sumergida (orificio) "
                     "Q = Co·W·B·√(2gΔH). El nivel aguas arriba es el mayor entre el que "
@@ -349,6 +398,9 @@ class InlineStructureDialog(QDialog):
         mv.addLayout(hb)
         for sb in mid.findChildren(QDoubleSpinBox):
             sb.setMinimumWidth(70)
+        for sb in (self.spTrigT, self.spTrigZ, self.spForm, self.spBot, self.spBw, self.spBz,
+                   self.spCenter, self.spBc):
+            sb.setMinimumWidth(105)
         split.addWidget(mid)
         self.plot = PlotWidget()
         self.plot.setMinimumWidth(360)
@@ -419,7 +471,7 @@ class InlineStructureDialog(QDialog):
         self.cur = st
         en = st is not None
         for w in (self.edName, self.cbShape, self.spC, self.spW, self.tblCrest,
-                  self.tblGates, self.btnApply):
+                  self.tblGates, self.btnApply, self.gbBreach):
             w.setEnabled(en)
         if not en:
             self.lblSt.setText("<b>Sin estructura seleccionada</b>")
@@ -442,6 +494,27 @@ class InlineStructureDialog(QDialog):
         self.tblGates.setRowCount(0)
         for g in st.gates:
             self._gate_row(g)
+        b = st.breach
+        self.gbBreach.setChecked(bool(b.get("enabled")))
+        self.cbTrig.setCurrentIndex(max(self.cbTrig.findData(b.get("trigger", "time")), 0))
+        self.spTrigT.setValue(float(b.get("t_start_h") or 0.0))
+        zt = b.get("ws_trigger")
+        self.spTrigZ.setValue(float(zt) if zt is not None else
+                              float(st.breach_top if st.breach_top is not None else 0.0))
+        self.spForm.setValue(float(b.get("form_h") or 0.5))
+        bot = b.get("bottom_el")
+        if bot is None:
+            bot = U.ch_min if U is not None else (st.crest_min or 0.0)
+        self.spBot.setValue(float(bot))
+        self.spBw.setValue(float(b.get("width") or 0.0))
+        self.spBz.setValue(float(b.get("side_z") or 0.0))
+        self.chkCenter.setChecked(b.get("center") is not None)
+        self.spCenter.setEnabled(b.get("center") is not None)
+        self.spCenter.setValue(float(b["center"]) if b.get("center") is not None
+                               else st.breach_center)
+        self.spBc.setValue(float(b.get("coef") or BREACH_DEFAULT_C.get(self.project.units,
+                                                                       1.44)))
+        self._trig_changed()
         self._loading = False
         self.draw(st)
 
@@ -505,8 +578,22 @@ class InlineStructureDialog(QDialog):
             gates.append({"name": vals[0], "count": int(nums[0]), "width": nums[1],
                           "height": nums[2], "invert": nums[3], "opening": nums[4],
                           "cd": nums[5], "co": nums[6]})
+        breach = {"enabled": self.gbBreach.isChecked(),
+                  "trigger": self.cbTrig.currentData(),
+                  "t_start_h": self.spTrigT.value(),
+                  "ws_trigger": self.spTrigZ.value() if self.cbTrig.currentData() == "ws"
+                  else None,
+                  "form_h": self.spForm.value(), "bottom_el": self.spBot.value(),
+                  "width": self.spBw.value(), "side_z": self.spBz.value(),
+                  "center": self.spCenter.value() if self.chkCenter.isChecked() else None,
+                  "coef": self.spBc.value()}
+        if breach["enabled"]:
+            top = max(z for _, z in crest)
+            if breach["bottom_el"] >= top:
+                raise ValueError("La cota de fondo de la brecha debe quedar bajo la cresta.")
         return dict(name=self.edName.text(), crest=crest, shape=self.cbShape.currentData(),
-                    weir_c=self.spC.value(), width=self.spW.value(), gates=gates)
+                    weir_c=self.spC.value(), width=self.spW.value(), gates=gates,
+                    breach=breach)
 
     def commit(self, explicit=False):
         if self._loading or self.cur is None:
@@ -517,7 +604,7 @@ class InlineStructureDialog(QDialog):
             warn(self, str(e))
             return False
         new = InlineStructure(self.cur.rs, d["name"], d["crest"], d["weir_c"], d["shape"],
-                              d["gates"], d["width"], self.project.units)
+                              d["gates"], d["width"], self.project.units, d["breach"])
         if new.to_dict() != self.cur.to_dict():
             self.cur.__dict__.update(new.__dict__)
             self.project.modified = True
@@ -536,7 +623,8 @@ class InlineStructureDialog(QDialog):
             warn(self, str(e))
             return
         self.draw(InlineStructure(self.cur.rs, d["name"], d["crest"], d["weir_c"],
-                                  d["shape"], d["gates"], d["width"], self.project.units))
+                                  d["shape"], d["gates"], d["width"], self.project.units,
+                                  d["breach"]))
 
     def draw(self, st):
         if not self.plot.ok:
@@ -570,6 +658,12 @@ class InlineStructureDialog(QDialog):
                     ax.add_patch(Rectangle((xg, g["invert"]), w, min(g["opening"], g["height"]),
                                            facecolor="#81d4fa", edgecolor="none", zorder=8))
                     xg += w + gap
+        if st.breach.get("enabled") and st.breach_bottom is not None and len(st.crest) >= 2:
+            zb, b, top_w, c = st.breach_geometry(1.0)
+            top = st.breach_top
+            ax.plot([c - top_w / 2, c - b / 2, c + b / 2, c + top_w / 2],
+                    [top, zb, zb, top], color="#c62828", lw=1.6, ls="--", zorder=10,
+                    label="Brecha final (fondo %.2f, ancho %.1f)" % (zb, b))
         res = self.project.results
         if res:
             r = self.reach()
@@ -584,6 +678,47 @@ class InlineStructureDialog(QDialog):
         style_axes(ax, "Estructura RS %s" % st.label(), "vista mirando aguas abajo")
         style_legend(ax, "upper right")
         self.plot.draw()
+
+    def _trig_changed(self, *_):
+        ws = self.cbTrig.currentData() == "ws"
+        self.spTrigT.setVisible(not ws)
+        self.spTrigZ.setVisible(ws)
+
+    def suggest_breach(self):
+        if self.cur is None:
+            return
+        from ..engine.unsteady import froehlich_2008
+        try:
+            d = self._read()
+        except ValueError as e:
+            warn(self, str(e))
+            return
+        st = InlineStructure(self.cur.rs, d["name"], d["crest"], d["weir_c"], d["shape"],
+                             d["gates"], d["width"], self.project.units, d["breach"])
+        st.breach["bottom_el"] = self.spBot.value()
+        over = ask(self, "¿La falla es por sobrevertimiento?\n\nSí = sobrevertimiento "
+                         "(el agua pasa por encima de la presa).\nNo = tubificación "
+                         "(erosión interna, piping).")
+        try:
+            f = froehlich_2008(self.reach(), st, self.project.units, over)
+        except ValueError as e:
+            warn(self, str(e))
+            return
+        u = self.main.ulen()
+        self.spBw.setValue(round(f["width"], 2))
+        self.spBz.setValue(f["side_z"])
+        self.spForm.setValue(round(f["form_h"], 3))
+        self.gbBreach.setChecked(True)
+        info(self, "Froehlich (2008), %s:\n\n"
+                   "Volumen sobre el fondo de la brecha: %.4g %s³ (secciones del modelo aguas "
+                   "arriba)\nAltura de la brecha: %.2f %s\nAncho medio: %.1f %s\n"
+                   "Ancho de fondo: %.1f %s   ·   Talud: %.1f H:1V\n"
+                   "Tiempo de formación: %.2f h\n\n"
+                   "Si el embalse se extiende más allá de las secciones del modelo, el volumen "
+                   "real es mayor: revise los valores."
+                 % ("sobrevertimiento" if over else "tubificación", f["volume"], u, f["hb"], u,
+                    f["b_avg"], u, f["width"], u, f["side_z"], f["form_h"]))
+        self.preview()
 
     def _ask_rs(self, default):
         r = self.reach()
