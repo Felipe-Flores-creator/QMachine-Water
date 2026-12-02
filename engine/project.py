@@ -18,6 +18,7 @@ from .crossings import structure_from_dict
 from .unsteady import default_unsteady, run_unsteady, UBC_ALLOWED
 from .hydrology import default_hydrology
 from .calibration import default_calibration
+from .sediment import default_sediment, run_sediment
 
 FILE_VERSION = 4
 APP_NAME = "Q-RAS"
@@ -126,6 +127,8 @@ class Project:
         self.unsteady = default_unsteady()
         self.hydrology = default_hydrology()
         self.calibration = default_calibration()
+        self.sediment = default_sediment()
+        self.sed_results = None
         self.results = None
         self.modified = False
 
@@ -150,6 +153,11 @@ class Project:
         for o in self.calibration.get("observations", []):
             if o.get("reach") == old:
                 o["reach"] = new
+        for b in self.sediment.get("series", []):
+            if isinstance(b.get("q"), dict) and old in b["q"]:
+                b["q"][new] = b["q"].pop(old)
+        if self.sed_results and old in self.sed_results.get("reaches", {}):
+            self.sed_results["reaches"][new] = self.sed_results["reaches"].pop(old)
         if self.results and old in self.results.get("data", {}):
             self.results["data"][new] = self.results["data"].pop(old)
         for j in self.junctions:
@@ -241,6 +249,16 @@ class Project:
         ok, msgs, res = run_unsteady(self, log, progress, cancel)
         if res is not None:
             self.results = res
+            self.modified = True
+        return ok and res is not None, msgs
+
+    def compute_sediment(self, log=None, progress=None, cancel=None):
+        """Transporte de sedimentos con lecho móvil. Devuelve (ok, mensajes).
+        No cambia la geometría: use sediment.apply_final_bed para adoptar el
+        lecho final."""
+        ok, msgs, res = run_sediment(self, log, progress, cancel)
+        if res is not None:
+            self.sed_results = res
             self.modified = True
         return ok and res is not None, msgs
 
@@ -590,7 +608,9 @@ class Project:
             "unsteady": self.unsteady,
             "hydrology": self.hydrology,
             "calibration": self.calibration,
+            "sediment": self.sediment,
             "results": self.results,
+            "sediment_results": self.sed_results,
         }
 
     @classmethod
@@ -615,6 +635,8 @@ class Project:
         p.hydrology.update({k: v for k, v in h.items() if k != "storm"})
         p.hydrology["storm"].update(h.get("storm") or {})
         p.calibration.update(d.get("calibration") or {})
+        p.sediment.update(d.get("sediment") or {})
+        p.sed_results = d.get("sediment_results")
         p.results = d.get("results")
         p.sync_flow_tables()
         return p

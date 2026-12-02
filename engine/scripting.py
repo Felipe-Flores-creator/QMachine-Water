@@ -65,6 +65,30 @@ def run_unsteady(project, log=None, progress=None):
     return ok
 
 
+def run_sediment(project, log=None, progress=None, apply_bed=False, **options):
+    """Transporte de sedimentos con lecho móvil. ``options`` actualiza
+    project.sediment (method, gradation, inflow, series, ...). Con apply_bed=True
+    el lecho final queda en la geometría. Devuelve los resultados (dict)."""
+    from . import sediment as _sed
+    project.sediment.update(options)
+    ok, msgs = project.compute_sediment(log, progress)
+    if not ok:
+        raise ValueError("; ".join(str(m) for m in msgs) or "No se pudo calcular.")
+    if apply_bed:
+        _sed.apply_final_bed(project, project.sed_results)
+    return project.sed_results
+
+
+def sediment_table(project, t_index=-1):
+    """Filas (dict) con el lecho inicial, final, cambio, Qs y D50 superficial en
+    cada sección, en la salida t_index (por defecto la última)."""
+    from . import sediment as _sed
+    if not project.sed_results:
+        raise ValueError("El proyecto no tiene resultados de sedimentos: ejecute "
+                         "run_sediment.")
+    return _sed.results_rows(project, project.sed_results, t_index)
+
+
 def messages(project):
     return [str(m) for m in (project.results or {}).get("messages", [])]
 

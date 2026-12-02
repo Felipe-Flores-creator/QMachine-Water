@@ -242,7 +242,11 @@ class Bridge(_Crossing):
 
     # ------------------------------------------------------- geometría
     def bind(self, U, D):
-        """Prepara la abertura con la sección aguas arriba U y la salida D."""
+        """Prepara la abertura con la sección aguas arriba U y la salida D.
+        Con ``_hold`` (lo usa el transporte de sedimentos mientras el lecho
+        cambia poco) se conservan las tablas ya preparadas."""
+        if getattr(self, "_hold", False) and self._U is U and self._D is D:
+            return
         key = (id(U), id(D), repr(U.to_dict()), repr(D.to_dict()))
         if self._U is U and self._D is D and getattr(self, "_key", None) == key:
             return

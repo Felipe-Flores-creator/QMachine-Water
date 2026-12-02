@@ -123,6 +123,10 @@ class QRasMainWindow(QMainWindow):
                                    "(FHWA HDS-5)")
         A["calibration"] = self._act("Calibración automática de n...", self.show_calibration,
                                      "calib", "Ajusta el n de Manning a niveles observados")
+        A["sediment"] = self._act("Transporte de sedimentos (lecho móvil)...",
+                                  self.show_sediment, "sediment",
+                                  "Erosión y depósito del lecho en el tiempo (Exner): "
+                                  "agradación, degradación y acorazamiento")
         A["scripting"] = self._act("Scripting (Python y línea de comandos)...",
                                    self.show_scripting)
         A["design"] = self._act("Herramientas de diseño hidráulico...", self.show_design,
@@ -166,6 +170,7 @@ class QRasMainWindow(QMainWindow):
         m = mb.addMenu("&Ejecutar")
         m.addAction(self.A["run"])
         m.addAction(self.A["urun"])
+        m.addAction(self.A["sediment"])
         m.addSeparator()
         m.addAction(self.A["calibration"])
         m.addAction(self.A["design"])
@@ -185,7 +190,7 @@ class QRasMainWindow(QMainWindow):
         tb.setIconSize(tb.iconSize() * 1.3)
         for k in ("new", "open", "save", None, "geom", "junctions", "structures", "crossings",
                   "flow", "hydrology",
-                  "uflow", None, "run", "urun", "design", None, "xs", "profile", "rating",
+                  "uflow", None, "run", "urun", "sediment", "design", None, "xs", "profile", "rating",
                   "xyz", "hydro", "table", "summary", None, "mapper"):
             tb.addSeparator() if k is None else tb.addAction(self.A[k])
         self.addToolBar(tb)
@@ -198,7 +203,7 @@ class QRasMainWindow(QMainWindow):
         self.lbl = {}
         rows = (("project", "Proyecto:"), ("plan", "Plan:"), ("geom", "Geometría:"),
                 ("flow", "Flujo permanente:"), ("uflow", "Flujo no permanente:"),
-                ("results", "Resultados:"),
+                ("results", "Resultados:"), ("sed", "Sedimentos:"),
                 ("desc", "Descripción:"))
         for i, (k, t) in enumerate(rows):
             l = QLabel(t)
@@ -251,6 +256,16 @@ class QRasMainWindow(QMainWindow):
                                          nw))
         else:
             self.lbl["results"].setText("(sin resultados)")
+        sr = p.sed_results
+        if sr and sr.get("times_h"):
+            b = sr.get("balance", {})
+            vu = "m³" if sr.get("units") == "SI" else "ft³"
+            self.lbl["sed"].setText("%g h simuladas  –  entra %.0f %s, sale %.0f %s, queda en "
+                                    "el lecho %+.0f %s" % (sr["times_h"][-1], b.get("in", 0),
+                                                            vu, b.get("out", 0), vu,
+                                                            b.get("stored", 0), vu))
+        else:
+            self.lbl["sed"].setText("(sin cálculo de sedimentos)")
         self.lbl["desc"].setText(p.description)
         self.lblFile.setText("Archivo: %s%s" % (p.file_path or "(no guardado)",
                                                 "  *modificado*" if p.modified else ""))
@@ -426,6 +441,13 @@ class QRasMainWindow(QMainWindow):
             return
         from .calibration_gui import CalibrationDialog
         self._window("calibration", CalibrationDialog)
+
+    def show_sediment(self):
+        if not self.project.reaches:
+            warn(self, "Primero defina la geometría (tramos y secciones).")
+            return
+        from .sediment_gui import SedimentDialog
+        self._window("sediment", SedimentDialog)
 
     def show_scripting(self):
         from .calibration_gui import ScriptingHelp

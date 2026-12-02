@@ -251,6 +251,35 @@ def main():
     w.show_scripting()
     assert "qr.calibrate" in w.windows["scripting"].ed.toPlainText()
     w.windows["scripting"].close()
+    # ---- transporte de sedimentos (lecho móvil)
+    sgm = importlib.import_module(PKG + ".gui.sediment_gui")
+    sgm.info = sgm.warn = lambda parent, text, *a: said.append(text)
+    sgm.ask = lambda *a, **k: True
+    w.show_sediment()
+    sw = w.windows["sediment"]
+    free = [r for r in w.project.reaches if w.project.junction_up_of(r.key) is None]
+    nfree = len(free)
+    assert sw.tblSer.columnCount() == 2 + max(nfree, 1)
+    sw.tblGrad.set_rows([[1.0, 0.0], [4.0, 40.0], [16.0, 80.0], [32.0, 100.0]])
+    sw._update_grad_label()
+    assert "3 clase" in sw.lblGrad.text(), sw.lblGrad.text()
+    sw.cbInflow.setCurrentIndex(sw.cbInflow.findData("none"))
+    qs = {r.key: w.project.xs_flows(r, 0)[0] for r in free}
+    sw._fill_series([{"duration_h": 12.0, "ws_dn": None,
+                      "q": qs if nfree > 1 else qs[free[0].key]}])
+    sw.run()
+    sr = w.project.sed_results
+    assert sr is not None and sr["times_h"][-1] == 12.0, said[-3:]
+    assert sr["balance"]["out"] > 0 and abs(sr["balance"]["error_pct"]) < 1e-6
+    for i in range(sw.tabs.count()):
+        sw.tabs.setCurrentIndex(i)
+    assert sw.tblRes.rowCount() == len(w.project.reaches[0].xs)
+    z0 = free[0].xs[0].ch_min
+    sw.apply()
+    assert free[0].xs[0].ch_min < z0
+    assert "entra" in w.lbl["sed"].text()
+    sw.close()
+    assert w.project.sediment["inflow"]["type"] == "none"
     w.show_bcs.__func__  # noqa
     w.show_xs()
     xw = w.windows["xs"]

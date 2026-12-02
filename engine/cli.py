@@ -102,14 +102,47 @@ def cmd_sweep(a):
     return 0
 
 
+def cmd_sediment(a):
+    p = qr.load(a.project)
+    t = time.time()
+    opts = {}
+    if a.method:
+        opts["method"] = a.method
+    if a.inflow_factor is not None:
+        opts["inflow"] = dict(p.sediment.get("inflow") or {}, type="equilibrium",
+                              factor=a.inflow_factor)
+    if a.clear_water:
+        opts["inflow"] = dict(p.sediment.get("inflow") or {}, type="none")
+    res = qr.run_sediment(p, _out if a.verbose else None, apply_bed=bool(a.apply_bed),
+                          **opts)
+    b = res["balance"]
+    vu = "m³" if res["units"] == "SI" else "ft³"
+    _out("Sedimentos: %g h en %.1f s (%d pasos, %d cálculos hidráulicos)."
+         % (res["times_h"][-1], time.time() - t, res["steps"], res["hydraulic_runs"]))
+    _out("  entra %.1f %s, sale %.1f %s, queda en el lecho %+.1f %s (balance %.2g %%)"
+         % (b["in"], vu, b["out"], vu, b["stored"], vu, b["error_pct"]))
+    rows = qr.sediment_table(p)
+    lo = min(rows, key=lambda r: r["dz"])
+    hi = max(rows, key=lambda r: r["dz"])
+    _out("  erosión máx. %.3f en %s RS %g; depósito máx. %.3f en %s RS %g"
+         % (lo["dz"], lo["reach"], lo["rs"], hi["dz"], hi["reach"], hi["rs"]))
+    if a.csv:
+        qr.export_csv(rows, a.csv)
+        _out("Resultados: %s (%d filas)" % (a.csv, len(rows)))
+    if a.save:
+        qr.save(p, a.save)
+        _out("Proyecto guardado: %s" % a.save)
+    return 0
+
+
 def main(argv=None):
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:  # pragma: no cover
         pass
     ap = argparse.ArgumentParser(prog="python -m Q_RAS.engine.cli",
-                                 description="Q-RAS sin ventanas: calcular, calibrar el n y "
-                                             "correr escenarios.")
+                                 description="Q-RAS sin ventanas: calcular, calibrar el n, "
+                                             "sedimentos y escenarios.")
     sp = ap.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("info", help="resumen del proyecto")
     s.add_argument("project")
@@ -142,6 +175,17 @@ def main(argv=None):
     s.add_argument("--unsteady", action="store_true")
     s.add_argument("--csv")
     s.set_defaults(fn=cmd_sweep)
+    s = sp.add_parser("sediment", help="transporte de sedimentos con lecho móvil")
+    s.add_argument("project")
+    s.add_argument("--method", choices=["mpm", "wp", "eh", "wc"])
+    s.add_argument("--inflow-factor", type=float, help="aporte = capacidad × factor")
+    s.add_argument("--clear-water", action="store_true", help="sin aporte de sedimento")
+    s.add_argument("--apply-bed", action="store_true", help="dejar el lecho final en la "
+                                                            "geometría (use con --save)")
+    s.add_argument("--csv")
+    s.add_argument("--save", help="guardar el proyecto en este archivo")
+    s.add_argument("-v", "--verbose", action="store_true")
+    s.set_defaults(fn=cmd_sediment)
     a = ap.parse_args(argv)
     try:
         return a.fn(a)

@@ -444,12 +444,18 @@ obs = qr.read_observations_csv(r"C:/proyectos/marcas.csv", p)
 res = qr.calibrate(p, obs, zones="both", apply=True, log=print)
 qr.save(p, r"C:/proyectos/mi_rio_calibrado.qras")
 
+# Sedimentos (lecho móvil): 10 días con la cuenca aportando 50 % más de lo que el río lleva
+res = qr.run_sediment(p, inflow={"type": "equilibrium", "factor": 1.5},
+                      series=[{"duration_h": 240, "q": 120.0}], log=print)
+qr.export_csv(qr.sediment_table(p), r"C:/proyectos/lecho_final.csv")
+
 # ----- Línea de comandos (sin abrir QGIS), desde la carpeta "plugins" del perfil -----
 #   python -m Q_RAS.engine.cli info      mi_rio.qras
 #   python -m Q_RAS.engine.cli run       mi_rio.qras --csv resultados.csv
 #   python -m Q_RAS.engine.cli run       mi_rio.qras --unsteady --save
 #   python -m Q_RAS.engine.cli calibrate mi_rio.qras marcas.csv --zones both --save cal.qras
 #   python -m Q_RAS.engine.cli sweep     mi_rio.qras --param flow_factor --values 0.8 1 1.2 --rs 975
+#   python -m Q_RAS.engine.cli sediment  mi_rio.qras --clear-water --csv lecho.csv
 # Use el Python de QGIS (OSGeo4W Shell o python-qgis.bat) o cualquier Python con NumPy.
 '''
 

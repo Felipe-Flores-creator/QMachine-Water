@@ -18,6 +18,7 @@ normal.
 | Steady Flow Analysis | **Ejecutar > Análisis de flujo permanente** (F5) |
 | Basin model (HEC-HMS, simplificado) | **Editar > Hidrología (lluvia–caudal)** |
 | Calibración de n (Automated n Value Calibration) | **Ejecutar > Calibración automática de n** |
+| Sediment Data + Quasi-Unsteady Flow + Sediment Analysis | **Ejecutar > Transporte de sedimentos (lecho móvil)** |
 | HEC-RAS Controller / scripting | `engine/scripting.py`, `python -m Q_RAS.engine.cli` (**Ayuda > Scripting**) |
 | Unsteady Flow Data | **Editar > Datos de flujo no permanente** |
 | Unsteady Flow Analysis | **Ejecutar > Análisis de flujo no permanente** (F6) |
@@ -105,6 +106,21 @@ normal.
   logarítmica; sin SciPy, búsqueda por coordenadas. Pocas decenas de corridas.
 - Informa RMSE, sesgo y error máximo antes y después, y el rango de n resultante.
 
+### Transporte de sedimentos con lecho móvil (`engine/sediment.py`)
+- Ecuación de **Exner** con flujo **cuasi no permanente** (bloques de caudal constante, como
+  HEC-RAS): la hidráulica es el flujo permanente de Q-RAS (con puentes, alcantarillas,
+  vertederos y uniones) y se recalcula cuando el lecho cambia más que una fracción de la
+  profundidad. Paso de tiempo adaptativo; balance de masa exacto.
+- Funciones de transporte: **Meyer-Peter & Müller**, **Wong & Parker**, **Engelund-Hansen** y
+  **Wilcock & Crowe**. Varias fracciones granulométricas con **capa activa de Hirano**
+  (acorazamiento y afinamiento) y ocultamiento tipo Egiazaroff.
+- Aporte aguas arriba en equilibrio (× factor, sobre el lecho inicial), curva Qs = a·Q^b o
+  agua clara; límite de erosión; opción de transporte no equilibrado (longitud h·U/ω).
+- Resultados: perfil y cambio del lecho en el tiempo, volúmenes, caudal sólido, D50 superficial;
+  el lecho final se puede **aplicar a la geometría**. Validado en `tests/test_sediment.py`
+  (equilibrio, agua clara, pendiente de equilibrio analítica con sobrecarga, acorazamiento,
+  vertedero, confluencia, SI = US).
+
 ### Scripting y línea de comandos
 ```python
 from Q_RAS.engine import scripting as qr
@@ -113,11 +129,13 @@ qr.run_steady(p)
 qr.export_csv(qr.results_table(p), "resultados.csv")
 qr.sweep(p, "flow_factor", [0.8, 1.0, 1.2], rs=975)      # escenarios
 qr.calibrate(p, qr.read_observations_csv("marcas.csv", p), apply=True)
+qr.run_sediment(p, inflow={"type": "none"}, series=[{"duration_h": 240, "q": 120}])
 ```
 ```
 python -m Q_RAS.engine.cli run       mi_rio.qras --csv resultados.csv
 python -m Q_RAS.engine.cli calibrate mi_rio.qras marcas.csv --zones both --save calibrado.qras
 python -m Q_RAS.engine.cli sweep     mi_rio.qras --param n_factor --values 0.9 1 1.1 --rs 975
+python -m Q_RAS.engine.cli sediment  mi_rio.qras --clear-water --csv lecho.csv
 ```
 
 ## Pruebas
@@ -135,4 +153,6 @@ No incluye (todavía) estructuras laterales ni modelación 2D. Cabe una sola est
 dos secciones (agregue una sección intermedia si necesita dos). Los puentes no modelan
 estribos esviados ni el método de momentum de HEC-RAS. En
 flujo no permanente las compuertas mantienen una abertura fija durante la simulación. Las redes deben ser dendríticas (sin lazos cerrados).
+En sedimentos, el cambio del lecho es uniforme en el ancho mojado (veneer), sin flujos de
+detritos ni transporte en las planicies fuera de los límites móviles.
 Q-RAS no está afiliado al USACE/HEC; verifique los resultados antes de usarlos en diseño.
