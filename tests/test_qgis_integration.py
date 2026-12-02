@@ -7,6 +7,19 @@ import sys
 import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if os.environ.get("QRAS_WATCH"):          # depuración: pila del hilo principal cada 60 s
+    import threading
+    import traceback as _tb
+
+    def _watch(main_id=threading.main_thread().ident):
+        import time as _t
+        while True:
+            _t.sleep(60)
+            fr = sys._current_frames().get(main_id)
+            with open(os.environ["QRAS_WATCH"], "a", encoding="utf-8") as fh:
+                fh.write("---- %s\n%s" % (_t.strftime("%H:%M:%S"),
+                                          "".join(_tb.format_stack(fr)) if fr else "?"))
+    threading.Thread(target=_watch, daemon=True).start()
 _PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKG = os.path.basename(_PLUGIN)
 sys.path.insert(0, os.path.dirname(_PLUGIN))
@@ -210,6 +223,34 @@ def main():
     assert len(w.project.hydrology["basins"]) == 2
     assert w.project.hydrology["basins"][1]["loss"]["method"] == "ga"
     hd.close()
+    # ---- calibración automática de n y ayuda de scripting
+    cgm = importlib.import_module(PKG + ".gui.calibration_gui")
+    cgm.info = cgm.warn = lambda parent, text, *a: said.append(text)
+    cgm.ask = lambda *a, **k: True
+    w.show_run()
+    w.windows["run"].run()
+    r0 = w.project.reaches[0]
+    w.show_calibration()
+    cw = w.windows["calibration"]
+    for rs_obs in (r0.xs[1].rs, r0.xs[-2].rs):
+        rec = w.project.result(r0.key, len(w.project.profiles) - 1, rs_obs)
+        cw.add_row({"reach": r0.key, "rs": rs_obs, "profile": w.project.profiles[-1],
+                    "ws": rec["ws"] + 0.15, "weight": 1.0})
+    cw.cbZones.setCurrentIndex(cw.cbZones.findData("single"))
+    cw.spRuns.setValue(12)
+    n_before = r0.xs[1].n_c
+    cw.run()
+    assert cw.result is not None and cw.result["factors"]["*"][0] > 1.0, said[-3:]
+    assert cw.tblRes.rowCount() == 2
+    cw.apply()
+    assert r0.xs[1].n_c > n_before
+    assert w.project.results is None          # los resultados viejos ya no valen
+    w.windows["run"].run()                    # recalcular con los n calibrados
+    assert len(w.project.calibration["observations"]) == 2
+    cw.close()
+    w.show_scripting()
+    assert "qr.calibrate" in w.windows["scripting"].ed.toPlainText()
+    w.windows["scripting"].close()
     w.show_bcs.__func__  # noqa
     w.show_xs()
     xw = w.windows["xs"]

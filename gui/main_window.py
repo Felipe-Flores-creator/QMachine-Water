@@ -121,6 +121,10 @@ class QRasMainWindow(QMainWindow):
         A["crossings"] = self._act("Puentes y alcantarillas...", self.show_crossings, "bridge",
                                    "Puentes (energía, Yarnell, presión) y alcantarillas "
                                    "(FHWA HDS-5)")
+        A["calibration"] = self._act("Calibración automática de n...", self.show_calibration,
+                                     "calib", "Ajusta el n de Manning a niveles observados")
+        A["scripting"] = self._act("Scripting (Python y línea de comandos)...",
+                                   self.show_scripting)
         A["design"] = self._act("Herramientas de diseño hidráulico...", self.show_design,
                                 "design", "Socavación en puentes, canal uniforme y sedimentos")
         A["run"] = self._act("Análisis de flujo permanente...", self.show_run, "run",
@@ -163,6 +167,7 @@ class QRasMainWindow(QMainWindow):
         m.addAction(self.A["run"])
         m.addAction(self.A["urun"])
         m.addSeparator()
+        m.addAction(self.A["calibration"])
         m.addAction(self.A["design"])
         m = mb.addMenu("&Ver")
         for k in ("xs", "profile", "rating", "xyz", "hydro", None, "table", "summary"):
@@ -171,6 +176,7 @@ class QRasMainWindow(QMainWindow):
         m.addAction(self.A["mapper"])
         m.addAction(self.A["showgeom"])
         m = mb.addMenu("Ay&uda")
+        m.addAction(self.A["scripting"])
         m.addAction(self.A["about"])
 
     def _build_toolbar(self):
@@ -413,6 +419,17 @@ class QRasMainWindow(QMainWindow):
             return
         from .network_dialogs import InlineStructureDialog
         self._window("structures", InlineStructureDialog)
+
+    def show_calibration(self):
+        if not self.project.reaches:
+            warn(self, "Primero defina la geometría (tramos y secciones).")
+            return
+        from .calibration_gui import CalibrationDialog
+        self._window("calibration", CalibrationDialog)
+
+    def show_scripting(self):
+        from .calibration_gui import ScriptingHelp
+        self._window("scripting", ScriptingHelp)
 
     def show_hydrology(self):
         from .hydrology_gui import HydrologyDialog

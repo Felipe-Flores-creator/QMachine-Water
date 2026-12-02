@@ -17,6 +17,7 @@ from .structures import InlineStructure
 from .crossings import structure_from_dict
 from .unsteady import default_unsteady, run_unsteady, UBC_ALLOWED
 from .hydrology import default_hydrology
+from .calibration import default_calibration
 
 FILE_VERSION = 4
 APP_NAME = "Q-RAS"
@@ -124,6 +125,7 @@ class Project:
                      "tol": None, "max_iter": 40}
         self.unsteady = default_unsteady()
         self.hydrology = default_hydrology()
+        self.calibration = default_calibration()
         self.results = None
         self.modified = False
 
@@ -145,6 +147,9 @@ class Project:
         for b in self.hydrology.get("basins", []):
             if (b.get("target") or {}).get("reach") == old:
                 b["target"]["reach"] = new
+        for o in self.calibration.get("observations", []):
+            if o.get("reach") == old:
+                o["reach"] = new
         if self.results and old in self.results.get("data", {}):
             self.results["data"][new] = self.results["data"].pop(old)
         for j in self.junctions:
@@ -584,6 +589,7 @@ class Project:
             "plan": self.plan,
             "unsteady": self.unsteady,
             "hydrology": self.hydrology,
+            "calibration": self.calibration,
             "results": self.results,
         }
 
@@ -608,6 +614,7 @@ class Project:
         h = d.get("hydrology") or {}
         p.hydrology.update({k: v for k, v in h.items() if k != "storm"})
         p.hydrology["storm"].update(h.get("storm") or {})
+        p.calibration.update(d.get("calibration") or {})
         p.results = d.get("results")
         p.sync_flow_tables()
         return p

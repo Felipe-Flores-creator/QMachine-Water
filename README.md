@@ -17,6 +17,8 @@ normal.
 | Steady Flow Data + Boundary Conditions | **Editar > Datos de flujo permanente** |
 | Steady Flow Analysis | **Ejecutar > Análisis de flujo permanente** (F5) |
 | Basin model (HEC-HMS, simplificado) | **Editar > Hidrología (lluvia–caudal)** |
+| Calibración de n (Automated n Value Calibration) | **Ejecutar > Calibración automática de n** |
+| HEC-RAS Controller / scripting | `engine/scripting.py`, `python -m Q_RAS.engine.cli` (**Ayuda > Scripting**) |
 | Unsteady Flow Data | **Editar > Datos de flujo no permanente** |
 | Unsteady Flow Analysis | **Ejecutar > Análisis de flujo no permanente** (F6) |
 | Stage and Flow Hydrographs / animación | **Ver > Hidrogramas y animación** |
@@ -95,12 +97,36 @@ normal.
 - Los hidrogramas se envían al flujo no permanente como condición de borde aguas arriba o
   caudal lateral (varias subcuencas en un punto se suman). Validado en `tests/test_hydrology.py`.
 
+### Calibración automática del n (`engine/calibration.py`)
+- Ajusta **factores** que multiplican el n (cauce y planicies, o un solo factor; para todo el
+  modelo o **por tramo**), conservando las diferencias entre secciones.
+- Contra **marcas de crecida / niveles por perfil** (flujo permanente) o **hidrogramas de nivel**
+  medidos (flujo no permanente). Mínimos cuadrados acotados (SciPy `least_squares`) en escala
+  logarítmica; sin SciPy, búsqueda por coordenadas. Pocas decenas de corridas.
+- Informa RMSE, sesgo y error máximo antes y después, y el rango de n resultante.
+
+### Scripting y línea de comandos
+```python
+from Q_RAS.engine import scripting as qr
+p = qr.load("mi_rio.qras")            # o qr.current_project() dentro de QGIS
+qr.run_steady(p)
+qr.export_csv(qr.results_table(p), "resultados.csv")
+qr.sweep(p, "flow_factor", [0.8, 1.0, 1.2], rs=975)      # escenarios
+qr.calibrate(p, qr.read_observations_csv("marcas.csv", p), apply=True)
+```
+```
+python -m Q_RAS.engine.cli run       mi_rio.qras --csv resultados.csv
+python -m Q_RAS.engine.cli calibrate mi_rio.qras marcas.csv --zones both --save calibrado.qras
+python -m Q_RAS.engine.cli sweep     mi_rio.qras --param n_factor --values 0.9 1 1.1 --rs 975
+```
+
 ## Pruebas
 ```
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_engine.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_unsteady.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_crossings.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_hydrology.py
+"C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_calibration.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_qgis_integration.py
 ```
 
