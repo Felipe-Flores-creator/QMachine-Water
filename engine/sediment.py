@@ -69,7 +69,7 @@ def default_sediment():
         "adaptation": False,
         "series": [{"duration_h": 240.0, "q": None, "ws_dn": None}],
         "dt_max_h": 24.0,
-        "dz_frac": 0.02,
+        "dz_frac": 0.05,
         "output_every_h": None,        # None = unas 20 salidas
         "temperature": 20.0,
     }
@@ -498,7 +498,7 @@ class SedimentModel:
         """Los puentes preparan tablas de su abertura a partir de las secciones
         que los limitan (costoso). Se rehacen solo si el lecho de esas
         secciones cambió más que el umbral de recálculo hidráulico."""
-        tol = float(self.S.get("dz_frac") or 0.02)
+        tol = float(self.S.get("dz_frac") or 0.05)
         for r in self.p.reaches:
             for st in r.structures:
                 if not hasattr(st, "_hold"):
@@ -630,7 +630,7 @@ class SedimentModel:
         series = S["series"]
         t_end = total_hours(S)
         dt_max = max(float(S.get("dt_max_h") or 24.0), 1e-3) * 3600.0
-        dz_frac = min(max(float(S.get("dz_frac") or 0.02), 1e-4), 0.2)
+        dz_frac = min(max(float(S.get("dz_frac") or 0.05), 1e-4), 0.2)
         oe = S.get("output_every_h")
         oe = float(oe) if oe not in (None, "", 0) else max(t_end / 20.0, 1e-3)
         self.n_hyd = 0
@@ -681,10 +681,18 @@ class SedimentModel:
                     lim = dz_frac * 0.5 * H[k]["depth"]
                     r = np.abs(rate)
                     ok = r > 1e-15
+                    if st.max_ero is not None:
+                        # donde el límite de erosión ya acota el cambio, el recorte de
+                        # _limit_erosion lo controla: no debe achicar el paso
+                        capped = (rate < 0) & (st.dz + st.max_ero <= lim)
+                        ok &= ~capped
+                    else:
+                        capped = np.zeros(st.n, bool)
                     if ok.any():
                         dt = min(dt, float(np.min(lim[ok] / r[ok])))
                     if nk > 1:
                         rk = np.abs(qin - qout) / vol[:, None] / st.La
+                        rk[capped] = 0.0
                         rmax = float(rk.max())
                         if rmax > 0:
                             dt = min(dt, 0.1 / rmax)
