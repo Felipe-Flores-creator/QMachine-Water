@@ -19,6 +19,7 @@ normal.
 | Basin model (HEC-HMS, simplificado) | **Editar > Hidrología (lluvia–caudal)** |
 | Calibración de n (Automated n Value Calibration) | **Ejecutar > Calibración automática de n** |
 | Sediment Data + Quasi-Unsteady Flow + Sediment Analysis | **Ejecutar > Transporte de sedimentos (lecho móvil)** |
+| Non-Newtonian / Mud and Debris Flow (unsteady) | **Editar > Datos de flujo no permanente > pestaña Tipo de fluido** |
 | HEC-RAS Controller / scripting | `engine/scripting.py`, `python -m Q_RAS.engine.cli` (**Ayuda > Scripting**) |
 | Unsteady Flow Data | **Editar > Datos de flujo no permanente** |
 | Unsteady Flow Analysis | **Ejecutar > Análisis de flujo no permanente** (F6) |
@@ -121,6 +122,20 @@ normal.
   (equilibrio, agua clara, pendiente de equilibrio analítica con sobrecarga, acorazamiento,
   vertedero, confluencia, SI = US).
 
+### Flujos de detritos y de barro (`engine/debris.py`)
+- El flujo no permanente acepta un **fluido no newtoniano**: la pendiente de fricción de
+  Saint-Venant se reemplaza por la de la reología elegida.
+  - **Bingham cuadrático** (O'Brien y Julien, 1988; el modelo de FLO-2D) para barros y flujos
+    hiperconcentrados: Sf = τy/(γm·R) + K·η·u/(8·γm·R²) + n²·u²/R^(4/3), con τy y η de la
+    tabla de materiales según la concentración Cv, o valores propios.
+  - **Voellmy** (el modelo de RAMMS) para flujos de detritos granulares: Sf = μ + u²/(ξ·R).
+- La tensión de fluencia (o μ) es un umbral implícito: la masa se **detiene** y deja un
+  **depósito** donde la pendiente no alcanza a vencerla. Los hidrogramas de agua se pueden
+  multiplicar por 1/(1 − Cv). Courant con la celeridad de las ondas.
+- Resultados: profundidad, velocidad, h·v y **presión de impacto** máximas, y espesor final por
+  sección. Validado en `tests/test_debris.py` (flujo uniforme Bingham y Voellmy exactos, capa
+  estática h = τy/(γm·S), detención donde S < μ, factor de volumen, SI = US).
+
 ### Scripting y línea de comandos
 ```python
 from Q_RAS.engine import scripting as qr
@@ -130,12 +145,15 @@ qr.export_csv(qr.results_table(p), "resultados.csv")
 qr.sweep(p, "flow_factor", [0.8, 1.0, 1.2], rs=975)      # escenarios
 qr.calibrate(p, qr.read_observations_csv("marcas.csv", p), apply=True)
 qr.run_sediment(p, inflow={"type": "none"}, series=[{"duration_h": 240, "q": 120}])
+qr.set_fluid(p, "voellmy", mu=0.1, xi=500); qr.run_unsteady(p)   # flujo de detritos
+qr.export_csv(qr.debris_table(p), "detritos.csv")
 ```
 ```
 python -m Q_RAS.engine.cli run       mi_rio.qras --csv resultados.csv
 python -m Q_RAS.engine.cli calibrate mi_rio.qras marcas.csv --zones both --save calibrado.qras
 python -m Q_RAS.engine.cli sweep     mi_rio.qras --param n_factor --values 0.9 1 1.1 --rs 975
 python -m Q_RAS.engine.cli sediment  mi_rio.qras --clear-water --csv lecho.csv
+python -m Q_RAS.engine.cli run       quebrada.qras --unsteady --fluid bingham --cv 0.45
 ```
 
 ## Pruebas
@@ -145,6 +163,8 @@ python -m Q_RAS.engine.cli sediment  mi_rio.qras --clear-water --csv lecho.csv
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_crossings.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_hydrology.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_calibration.py
+"C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_sediment.py
+"C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_debris.py
 "C:\Program Files\QGIS 4.0.3\bin\python-qgis.bat" tests\test_qgis_integration.py
 ```
 
@@ -153,6 +173,8 @@ No incluye (todavía) estructuras laterales ni modelación 2D. Cabe una sola est
 dos secciones (agregue una sección intermedia si necesita dos). Los puentes no modelan
 estribos esviados ni el método de momentum de HEC-RAS. En
 flujo no permanente las compuertas mantienen una abertura fija durante la simulación. Las redes deben ser dendríticas (sin lazos cerrados).
-En sedimentos, el cambio del lecho es uniforme en el ancho mojado (veneer), sin flujos de
-detritos ni transporte en las planicies fuera de los límites móviles.
+En sedimentos, el cambio del lecho es uniforme en el ancho mojado (veneer), sin transporte en
+las planicies fuera de los límites móviles. En flujos de detritos la concentración es constante
+(no se separa el sedimento del agua), el flujo es 1D por los transectos (sin abanico 2D) y las
+estructuras usan las fórmulas del agua.
 Q-RAS no está afiliado al USACE/HEC; verifique los resultados antes de usarlos en diseño.

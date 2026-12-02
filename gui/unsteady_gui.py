@@ -14,6 +14,7 @@ from qgis.PyQt.QtWidgets import (
     QDoubleSpinBox, QAbstractItemView)
 
 from ..engine.unsteady import UBC_LABELS, UBC_ALLOWED, time_label
+from ..engine import debris as DEB
 from .common import (PlotWidget, spin, item, warn, icon, parse_float, style_axes,
                      style_legend, gradient_fill, C_GROUND, C_GROUND_FILL, C_GROUND_DARK,
                      C_WS, C_WATER, C_WATER_DEEP, C_TEXT)
@@ -246,6 +247,7 @@ class UnsteadyFlowEditor(QDialog):
         g.setRowStretch(r, 1)
         g.setColumnStretch(2, 1)
         self.tabs.addTab(w, "Opciones de cálculo")
+        self._build_fluid_tab()
 
         hb = QHBoxLayout()
         self.btnApply = QPushButton("Aplicar datos")
@@ -258,6 +260,155 @@ class UnsteadyFlowEditor(QDialog):
         hb.addWidget(b)
         v.addLayout(hb)
         self.refresh()
+
+    # ------------------------------------------------------- tipo de fluido
+    def _build_fluid_tab(self):
+        w = QWidget()
+        g = QGridLayout(w)
+        r = 0
+        g.addWidget(QLabel("Fluido:"), r, 0)
+        self.cbFluid = QComboBox()
+        for k, t in DEB.RHEOLOGIES.items():
+            self.cbFluid.addItem(t, k)
+        g.addWidget(self.cbFluid, r, 1, 1, 2)
+        r += 1
+        self.lblFluid = QLabel()
+        self.lblFluid.setWordWrap(True)
+        g.addWidget(self.lblFluid, r, 0, 1, 3)
+        r += 1
+        # Bingham
+        self.gbBing = QGroupBox("Barro o flujo hiperconcentrado (Bingham cuadrático)")
+        gb = QGridLayout(self.gbBing)
+        gb.addWidget(QLabel("Material (O'Brien y Julien, 1988):"), 0, 0)
+        self.cbMat = QComboBox()
+        for k, m in DEB.MATERIALS.items():
+            self.cbMat.addItem(m[0], k)
+        gb.addWidget(self.cbMat, 0, 1)
+        gb.addWidget(QLabel("Concentración volumétrica Cv:"), 1, 0)
+        self.spCv = spin(0.45, 0.01, 0.65, 2, 0.01)
+        gb.addWidget(self.spCv, 1, 1)
+        gb.addWidget(QLabel("Tensión de fluencia τy (Pa):"), 2, 0)
+        self.spTau = spin(500, 0, 1e6, 1, 10)
+        gb.addWidget(self.spTau, 2, 1)
+        gb.addWidget(QLabel("Viscosidad η (Pa·s):"), 3, 0)
+        self.spEta = spin(50, 0, 1e5, 2, 1)
+        gb.addWidget(self.spEta, 3, 1)
+        gb.addWidget(QLabel("Resistencia laminar K:"), 4, 0)
+        self.spK = spin(24, 1, 1e5, 0, 10)
+        gb.addWidget(self.spK, 4, 1)
+        lb = QLabel("<i>τy y η salen del material y de Cv (elija “Valores propios” para "
+                    "escribirlos). K = 24 en cauces lisos; hasta 2000 o más con vegetación. "
+                    "El n de Manning de los transectos sigue aplicándose (término turbulento).</i>")
+        lb.setWordWrap(True)
+        gb.addWidget(lb, 5, 0, 1, 2)
+        g.addWidget(self.gbBing, r, 0, 1, 3)
+        r += 1
+        # Voellmy
+        self.gbVoel = QGroupBox("Detritos granulares (Voellmy)")
+        gv = QGridLayout(self.gbVoel)
+        gv.addWidget(QLabel("Fricción μ:"), 0, 0)
+        self.spMu = spin(0.10, 0.0, 1.0, 3, 0.01)
+        gv.addWidget(self.spMu, 0, 1)
+        gv.addWidget(QLabel("Turbulencia ξ (m/s²):"), 1, 0)
+        self.spXi = spin(500, 1, 1e5, 0, 50)
+        gv.addWidget(self.spXi, 1, 1)
+        gv.addWidget(QLabel("Concentración Cv (para la densidad):"), 2, 0)
+        self.spCvV = spin(0.50, 0.0, 0.65, 2, 0.01)
+        gv.addWidget(self.spCvV, 2, 1)
+        lb = QLabel("<i>Valores usuales para flujos de detritos: μ = 0,05 a 0,20 y ξ = 200 a "
+                    "1000 m/s². La masa se detiene donde la pendiente es menor que μ. Ajústelos "
+                    "con un evento conocido (alcance y espesor del depósito).</i>")
+        lb.setWordWrap(True)
+        gv.addWidget(lb, 3, 0, 1, 2)
+        g.addWidget(self.gbVoel, r, 0, 1, 3)
+        r += 1
+        g.addWidget(QLabel("Densidad relativa de los granos:"), r, 0)
+        self.spSsF = spin(2.65, 1.5, 3.5, 2, 0.05)
+        g.addWidget(self.spSsF, r, 1)
+        r += 1
+        self.chkBulk = QCheckBox("Los hidrogramas de caudal son de agua: sumar el sedimento "
+                                 "(caudal × 1/(1 − Cv))")
+        g.addWidget(self.chkBulk, r, 0, 1, 3)
+        r += 1
+        self.lblRheo = QLabel()
+        self.lblRheo.setWordWrap(True)
+        g.addWidget(self.lblRheo, r, 0, 1, 3)
+        g.setRowStretch(r + 1, 1)
+        g.setColumnStretch(2, 1)
+        for wd in (self.cbFluid, self.cbMat):
+            wd.currentIndexChanged.connect(self._fluid_changed)
+        for wd in (self.spCv, self.spTau, self.spEta, self.spK, self.spMu, self.spXi,
+                   self.spCvV, self.spSsF):
+            wd.valueChanged.connect(self._fluid_changed)
+        self.chkBulk.toggled.connect(self._fluid_changed)
+        self.tabs.addTab(w, "Tipo de fluido")
+
+    def _fluid_widgets(self):
+        return (self.cbFluid, self.cbMat, self.spCv, self.spTau, self.spEta, self.spK,
+                self.spMu, self.spXi, self.spCvV, self.spSsF, self.chkBulk)
+
+    def _read_fluid(self):
+        t = self.cbFluid.currentData()
+        rh = DEB.default_rheology()
+        rh.update(type=t, material=self.cbMat.currentData(), tau_y=self.spTau.value(),
+                  eta=self.spEta.value(), K=self.spK.value(), mu=self.spMu.value(),
+                  xi=self.spXi.value(), ss=self.spSsF.value(), bulk=self.chkBulk.isChecked(),
+                  cv=self.spCvV.value() if t == "voellmy" else self.spCv.value())
+        return rh
+
+    def _fluid_changed(self, *_):
+        t = self.cbFluid.currentData()
+        self.gbBing.setVisible(t == "bingham")
+        self.gbVoel.setVisible(t == "voellmy")
+        self.spSsF.setEnabled(t != "water")
+        self.chkBulk.setEnabled(t != "water")
+        manual = self.cbMat.currentData() == "manual"
+        self.spTau.setEnabled(manual)
+        self.spEta.setEnabled(manual)
+        self.lblFluid.setText({
+            "water": "Agua con la fricción de Manning de los transectos (crecidas, roturas "
+                     "de presa).",
+            "bingham": "Barro, lodo o flujo hiperconcentrado (Cv 0,20 a 0,55): tiene tensión "
+                       "de fluencia y se detiene dejando un depósito cuando la pendiente no "
+                       "alcanza a vencerla. Es el modelo de FLO-2D.",
+            "voellmy": "Flujo de detritos granular (bloques, gravas y barro): fricción de "
+                       "Coulomb μ más una resistencia turbulenta ξ. Es el modelo de RAMMS."}
+            .get(t, ""))
+        rh = self._read_fluid()
+        if t == "bingham" and not manual:
+            tau, eta = DEB.material_props(rh["material"], rh["cv"])
+            for sp, v in ((self.spTau, tau), (self.spEta, eta)):
+                sp.blockSignals(True)
+                sp.setValue(v)
+                sp.blockSignals(False)
+        errs = DEB.validate(rh)
+        if errs:
+            self.lblRheo.setText("<span style='color:#c62828'>%s</span>" % " ".join(errs))
+        elif t == "water":
+            self.lblRheo.setText("")
+        else:
+            self.lblRheo.setText("<b>Resumen:</b> " + DEB.Rheology(rh, self.project.units)
+                                 .describe())
+
+    def _fill_fluid(self, rh):
+        rh = dict(DEB.default_rheology(), **(rh or {}))
+        for wd in self._fluid_widgets():
+            wd.blockSignals(True)
+        self.cbFluid.setCurrentIndex(max(self.cbFluid.findData(rh["type"]), 0))
+        self.cbMat.setCurrentIndex(max(self.cbMat.findData(rh["material"]), 0))
+        cv = float(rh.get("cv") or 0.45)
+        self.spCv.setValue(cv if rh["type"] != "voellmy" else 0.45)
+        self.spCvV.setValue(cv if rh["type"] == "voellmy" else 0.50)
+        self.spTau.setValue(float(rh["tau_y"]))
+        self.spEta.setValue(float(rh["eta"]))
+        self.spK.setValue(float(rh["K"]))
+        self.spMu.setValue(float(rh["mu"]))
+        self.spXi.setValue(float(rh["xi"]))
+        self.spSsF.setValue(float(rh["ss"]))
+        self.chkBulk.setChecked(bool(rh.get("bulk", True)))
+        for wd in self._fluid_widgets():
+            wd.blockSignals(False)
+        self._fluid_changed()
 
     @property
     def project(self):
@@ -277,6 +428,7 @@ class UnsteadyFlowEditor(QDialog):
         self.spMap.setValue(float(U.get("map_min", 60)))
         self.spTheta.setValue(float(U.get("theta", 1.0)))
         self.spWarm.setValue(int(U.get("warmup", 20)))
+        self._fill_fluid(U.get("rheology"))
         self._fill_bc()
         self.tblLat.setRowCount(0)
         for lt in self.lats:
@@ -490,6 +642,13 @@ class UnsteadyFlowEditor(QDialog):
         U["bcs"] = copy.deepcopy(self.bcs)
         U["lateral"] = copy.deepcopy(self.lats)
         U["initial_q"] = q0
+        rh = self._read_fluid()
+        errs = DEB.validate(rh)
+        if errs:
+            if explicit:
+                warn(self, " ".join(errs))
+            return False
+        U["rheology"] = rh
         p.modified = True
         self.flowChanged.emit()
         if explicit:
@@ -689,6 +848,28 @@ class HydrographWindow(QDialog):
         self.plotA = PlotWidget()
         lv.addWidget(self.plotA, 1)
         self.tabs.addTab(w, "Perfil en el tiempo (animación)")
+
+        # --- flujo de detritos (solo si el fluido no es agua)
+        self.wDeb = QWidget()
+        lv = QVBoxLayout(self.wDeb)
+        self.lblDeb = QLabel()
+        self.lblDeb.setWordWrap(True)
+        lv.addWidget(self.lblDeb)
+        self.plotD = PlotWidget()
+        lv.addWidget(self.plotD, 3)
+        hb = QHBoxLayout()
+        hb.addStretch(1)
+        b = QPushButton("Exportar CSV...")
+        b.setObjectName("btnDebCsv")
+        b.clicked.connect(self.export_debris_csv)
+        hb.addWidget(b)
+        lv.addLayout(hb)
+        self.tblDeb = QTableWidget(0, 6)
+        self.tblDeb.verticalHeader().setVisible(False)
+        self.tblDeb.verticalHeader().setDefaultSectionSize(20)
+        self.tblDeb.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        lv.addWidget(self.tblDeb, 2)
+        self.idxDeb = -1
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
 
@@ -718,6 +899,12 @@ class HydrographWindow(QDialog):
         self.slider.blockSignals(True)
         self.slider.setRange(0, max(n - 1, 0))
         self.slider.blockSignals(False)
+        has = self._D() is not None
+        if has and self.idxDeb < 0:
+            self.idxDeb = self.tabs.addTab(self.wDeb, "Flujo de detritos")
+        elif not has and self.idxDeb >= 0:
+            self.tabs.removeTab(self.idxDeb)
+            self.idxDeb = -1
         self._reach_changed()
 
     def _reach_changed(self, *_):
@@ -732,11 +919,95 @@ class HydrographWindow(QDialog):
         self.cbRS.blockSignals(False)
         self._redraw()
 
+    def _D(self):
+        res = self.project.results or {}
+        return res.get("debris") if res.get("kind") == "unsteady" else None
+
     def _redraw(self):
-        if self.tabs.currentIndex() == 0:
+        i = self.tabs.currentIndex()
+        if i == 0:
             self.draw_hydro()
+        elif i == self.idxDeb:
+            self.draw_debris()
         else:
             self.draw_anim()
+
+    def _debris_rows(self):
+        D = self._D()
+        r = self.project.reach_by_key(self.cbReach.currentData())
+        if D is None or r is None or r.key not in D["reaches"]:
+            return None, None
+        return D, D["reaches"][r.key]
+
+    def draw_debris(self, *_):
+        D, d = self._debris_rows()
+        if d is None or not self.plotD.ok:
+            return
+        q, l = self._units()
+        v = "m/s" if l == "m" else "ft/s"
+        r = self.project.reach_by_key(self.cbReach.currentData())
+        dist = [0.0]
+        for xs in r.xs[:-1]:
+            dist.append(dist[-1] + max(xs.len_c, 0.0))
+        dist = np.array(dist)
+        fig = self.plotD.figure
+        fig.clear()
+        ax1 = fig.add_subplot(211)
+        ax2 = fig.add_subplot(212, sharex=ax1)
+        ax1.fill_between(dist, 0, d["h_end"], color="#a1887f", alpha=0.75,
+                         label="Espesor al final (depósito)", zorder=2)
+        ax1.plot(dist, d["h_max"], color="#4e342e", lw=1.8, label="Profundidad máxima",
+                 zorder=3)
+        ax1.set_ylabel("Profundidad (%s)" % l)
+        style_axes(ax1, "Profundidad máxima y espesor final (depósito)")
+        style_legend(ax1, "upper right")
+        ax2.plot(dist, d["p_max_kpa"], color="#c62828", lw=1.8, label="Presión de impacto ρ·v²")
+        ax2.set_ylabel("Presión (kPa)")
+        ax3 = ax2.twinx()
+        ax3.plot(dist, d["v_max"], color="#1565c0", lw=1.2, ls="--", label="Velocidad máxima")
+        ax3.set_ylabel("Velocidad (%s)" % v)
+        ax2.set_xlabel("Distancia desde aguas arriba (%s)" % l)
+        style_axes(ax2, "Presión de impacto y velocidad máximas")
+        h1, l1 = ax2.get_legend_handles_labels()
+        h2, l2 = ax3.get_legend_handles_labels()
+        ax2.legend(h1 + h2, l1 + l2, loc="upper right", fontsize=8, frameon=True)
+        fig.tight_layout()
+        self.plotD.draw()
+        hm, pm = max(d["h_max"]), max(d["p_max_kpa"])
+        vol = ""
+        if "v_left" in D:
+            vol = ("<br>Volumen de la mezcla (todo el modelo): entró %.0f %s³, salió %.0f %s³ y "
+                   "<b>quedó en los cauces %.0f %s³</b>." % (D["v_in"], l, D["v_out"], l,
+                                                             D["v_left"], l))
+        self.lblDeb.setText(
+            "<b>%s</b><br>Profundidad máxima %.2f %s · presión de impacto máxima %.0f kPa · "
+            "velocidad máxima %.2f %s.%s" % (D.get("describe", ""), hm, l, pm, max(d["v_max"]),
+                                            v, vol))
+        heads = ["RS", "Prof. máx. (%s)" % l, "Vel. máx. (%s)" % v, "h·v máx. (%s²/s)" % l,
+                 "Presión máx. (kPa)", "Espesor final (%s)" % l]
+        self.tblDeb.setHorizontalHeaderLabels(heads)
+        n = len(d["rs"])
+        self.tblDeb.setRowCount(n)
+        for i in range(n):
+            vals = [r.xs[i].rs_label(), "%.2f" % d["h_max"][i], "%.2f" % d["v_max"][i],
+                    "%.2f" % d["hv_max"][i], "%.1f" % d["p_max_kpa"][i], "%.2f" % d["h_end"][i]]
+            for j, t in enumerate(vals):
+                self.tblDeb.setItem(i, j, item(t, False, j > 0))
+
+    def export_debris_csv(self):
+        D, d = self._debris_rows()
+        if d is None:
+            return
+        fn, _ = QFileDialog.getSaveFileName(self, "Exportar resultados de detritos",
+                                            "detritos.csv", "CSV (*.csv)")
+        if not fn:
+            return
+        with open(fn, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f, delimiter=";")
+            w.writerow(["RS", "h_max", "v_max", "hv_max", "p_max_kPa", "h_final"])
+            for i in range(len(d["rs"])):
+                w.writerow([d["rs"][i], d["h_max"][i], d["v_max"][i], d["hv_max"][i],
+                            d["p_max_kpa"][i], d["h_end"][i]])
 
     def _step_rs(self, d):
         i = self.cbRS.currentIndex() + d
@@ -833,9 +1104,12 @@ class HydrographWindow(QDialog):
         zb = bed.min() - 0.1 * (np.nanmax(np.array(s["ws"])) - bed.min() + 1)
         gradient_fill(ax, dist, zb, bed, C_GROUND_FILL, C_GROUND_DARK, zorder=1)
         ax.plot(dist, bed, color=C_GROUND, lw=1.4, label="Fondo del cauce", zorder=4)
-        gradient_fill(ax, dist, bed, np.maximum(ws, bed), C_WATER, C_WATER_DEEP, alpha=0.9,
-                      zorder=2)
-        ax.plot(dist, ws, color=C_WS, lw=2.0, label="Nivel del agua", zorder=5)
+        mud = self._D() is not None
+        gradient_fill(ax, dist, bed, np.maximum(ws, bed), "#bcaaa4" if mud else C_WATER,
+                      "#6d4c41" if mud else C_WATER_DEEP, alpha=0.9, zorder=2)
+        ax.plot(dist, ws, color="#4e342e" if mud else C_WS, lw=2.0,
+                label="Superficie del flujo (barro / detritos)" if mud else "Nivel del agua",
+                zorder=5)
         if self.chkEnv.isChecked():
             env = np.max(np.array(s["ws"]), axis=0)
             ax.plot(dist, env, color="#c62828", lw=1.0, ls="--", label="Envolvente máxima",
@@ -844,6 +1118,7 @@ class HydrographWindow(QDialog):
         ax.set_ylim(zb, np.nanmax(np.array(s["ws"])) + 0.05 * (np.nanmax(np.array(s["ws"])) -
                                                                 bed.min() + 1))
         qq = np.array(s["q"][k])
+        qq = np.where(np.abs(qq) < 1e-6, 0.0, qq)
         ax.set_xlabel("Distancia desde aguas abajo (%s)" % l)
         ax.set_ylabel("Elevación (%s)" % l)
         style_axes(ax, "%s  ·  %s" % (r.label, time_label(U["times_h"][k])),

@@ -320,7 +320,40 @@ def main():
                 win.redraw()
             QApplication.processEvents()
             win.grab().save(os.path.join(shots, k + ".png"))
+    # ---- flujo de detritos (fluido no newtoniano en el flujo no permanente)
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("_tdeb", os.path.join(_PLUGIN, "tests",
+                                                               "test_debris.py"))
+    tdeb = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(tdeb)
     w.project.modified = False
+    pf, rf = tdeb.fan(tdeb._rh(type="water"))
+    w.set_project(pf)
+    w.show_uflow()
+    uw = w.windows["uflow"]
+    uw.cbFluid.setCurrentIndex(uw.cbFluid.findData("bingham"))
+    assert not uw.gbBing.isHidden() and uw.gbVoel.isHidden()
+    uw.cbMat.setCurrentIndex(uw.cbMat.findData("aspen1"))
+    uw.spCv.setValue(0.45)
+    assert 1800 < uw.spTau.value() < 2000, uw.spTau.value()
+    assert "Bingham" in uw.lblRheo.text()
+    uw.cbFluid.setCurrentIndex(uw.cbFluid.findData("voellmy"))
+    uw.spMu.setValue(0.08)
+    uw.spXi.setValue(300)
+    uw.chkBulk.setChecked(False)
+    assert uw.apply(True)
+    assert pf.unsteady["rheology"]["type"] == "voellmy"
+    assert "Voellmy" in w.lbl["uflow"].text()
+    w.show_urun()
+    w.windows["urun"].run()
+    assert pf.results and "debris" in pf.results, said[-3:]
+    w.show_hydro()
+    hw = w.windows["hydro"]
+    assert hw.idxDeb >= 0
+    hw.tabs.setCurrentIndex(hw.idxDeb)
+    assert hw.tblDeb.rowCount() == len(rf.xs)
+    assert "Voellmy" in hw.lblDeb.text()
+    pf.modified = False
     w.close()
     print("GUI OK")
 

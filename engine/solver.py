@@ -282,7 +282,7 @@ class SteadySolver:
         g = self.g
         A, K, T = pr["A"], pr["K"], pr["T"]
         Az, Kz, Tz, Pz = pr["A_z"], pr["K_z"], pr["T_z"], pr["P_z"]
-        qz = [Q * k / K for k in Kz] if K > 0 else [0.0, Q, 0.0]
+        qz = [Q * k / K for k in Kz] if K > 1e-12 else [0.0, Q, 0.0]
         vz = [q / a if a > 0 else 0.0 for q, a in zip(qz, Az)]
         V = Q / A if A > 0 else 0.0
         hv = self.vhead(pr, Q)
@@ -293,7 +293,7 @@ class SteadySolver:
             "rs": xs.rs, "rs_label": xs.rs_label(),
             "q_total": Q, "min_ch_el": xs.ch_min,
             "ws": ws, "crit_ws": crit, "eg": ws + hv, "vel_head": hv,
-            "eg_slope": (Q / K) ** 2 if K > 0 else 0.0,
+            "eg_slope": (Q / K) ** 2 if K > 1e-12 else 0.0,
             "vel_chnl": vz[1], "vel_left": vz[0], "vel_right": vz[2],
             "vel_total": V, "flow_area": A, "top_width": T,
             "area_left": Az[0], "area_chnl": Az[1], "area_right": Az[2],

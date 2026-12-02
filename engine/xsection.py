@@ -299,7 +299,7 @@ class CrossSection:
         A_t = sum(A_z)
         K_t = sum(K_z)
         alpha = 1.0
-        if K_t > 0:
+        if K_t > 1e-30 and A_t > 1e-12:
             pos = A_s > 0
             alpha = A_t ** 2 * float(np.sum(K_s[pos] ** 3 / A_s[pos] ** 2)) / K_t ** 3
             alpha = max(alpha, 1.0)

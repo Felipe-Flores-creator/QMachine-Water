@@ -246,7 +246,10 @@ class QRasMainWindow(QMainWindow):
         nbc = sum(1 for bc in U.get("bcs", {}).values() for v in bc.values() if v)
         self.lbl["uflow"].setText("%s  –  %g h, %d condición(es) de borde, %d caudal(es) "
                                   "lateral(es)" % (U.get("title", ""), U.get("duration_h", 0),
-                                                   nbc, len(U.get("lateral", []))))
+                                                   nbc, len(U.get("lateral", []))) +
+                                  {"bingham": "  ·  fluido: barro (Bingham)",
+                                   "voellmy": "  ·  fluido: detritos (Voellmy)"}.get(
+                                      (U.get("rheology") or {}).get("type"), ""))
         if p.results:
             nw = sum(1 for m in p.results.get("messages", []) if m[0] == "warn")
             kind = ("No permanente" if p.results.get("kind") == "unsteady"

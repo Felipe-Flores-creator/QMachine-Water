@@ -65,6 +65,40 @@ def run_unsteady(project, log=None, progress=None):
     return ok
 
 
+def set_fluid(project, kind="water", **options):
+    """Tipo de fluido del flujo no permanente: "water" (Manning), "bingham"
+    (barro, FLO-2D: material, cv, K o tau_y/eta con material="manual") o
+    "voellmy" (detritos, RAMMS: mu, xi). bulk=True multiplica los hidrogramas de
+    agua por 1/(1 − Cv). Devuelve el dict guardado en project.unsteady."""
+    from . import debris as _deb
+    rh = dict(_deb.default_rheology(), **(project.unsteady.get("rheology") or {}))
+    rh.update(options, type=kind)
+    errs = _deb.validate(rh)
+    if errs:
+        raise ValueError(" ".join(errs))
+    project.unsteady["rheology"] = rh
+    return rh
+
+
+def debris_table(project, reach=None):
+    """Filas (dict) con profundidad, velocidad, h·v, presión de impacto máximas y
+    espesor final por sección del último flujo de detritos calculado."""
+    d = (project.results or {}).get("debris")
+    if not d:
+        raise ValueError("No hay resultados de flujo de detritos: elija un fluido con "
+                         "set_fluid y ejecute run_unsteady.")
+    rows = []
+    for r in project.reaches:
+        if reach is not None and r is not _reach(project, reach):
+            continue
+        x = d["reaches"][r.key]
+        for i, rs in enumerate(x["rs"]):
+            rows.append({"reach": r.label, "rs": rs, "h_max": x["h_max"][i],
+                         "v_max": x["v_max"][i], "hv_max": x["hv_max"][i],
+                         "p_max_kpa": x["p_max_kpa"][i], "h_end": x["h_end"][i]})
+    return rows
+
+
 def run_sediment(project, log=None, progress=None, apply_bed=False, **options):
     """Transporte de sedimentos con lecho móvil. ``options`` actualiza
     project.sediment (method, gradation, inflow, series, ...). Con apply_bed=True

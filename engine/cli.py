@@ -7,6 +7,8 @@ Desde la carpeta que contiene la carpeta del plugin (por ejemplo, la carpeta
 
     python -m Q_RAS.engine.cli info     proyecto.qras
     python -m Q_RAS.engine.cli run      proyecto.qras [--unsteady] [--csv resultados.csv] [--save]
+                                        [--fluid water|bingham|voellmy] [--cv 0.45]
+                                        [--material aspen1] [--mu 0.1] [--xi 500]
     python -m Q_RAS.engine.cli calibrate proyecto.qras observaciones.csv
                                         [--zones both|channel|overbank|single]
                                         [--by-reach] [--min 0.5] [--max 2.0]
@@ -45,6 +47,13 @@ def cmd_run(a):
     p = qr.load(a.project)
     t = time.time()
     log = _out if a.verbose else None
+    if a.fluid:
+        if not a.unsteady:
+            _out("--fluid solo vale con --unsteady.")
+            return 1
+        opt = {k: getattr(a, k) for k in ("cv", "material", "mu", "xi")
+               if getattr(a, k) is not None}
+        qr.set_fluid(p, a.fluid, **opt)
     ok = qr.run_unsteady(p, log) if a.unsteady else qr.run_steady(p, log)
     _out("Cálculo %s en %.1f s." % ("terminado" if ok else "con errores", time.time() - t))
     if not ok:
@@ -150,6 +159,12 @@ def main(argv=None):
     s = sp.add_parser("run", help="calcular flujo permanente o no permanente")
     s.add_argument("project")
     s.add_argument("--unsteady", action="store_true")
+    s.add_argument("--fluid", choices=["water", "bingham", "voellmy"],
+                   help="fluido del flujo no permanente (barro o detritos)")
+    s.add_argument("--cv", type=float, help="concentración volumétrica de sedimento")
+    s.add_argument("--material", help="material Bingham (aspen1, glenwood1, ...)")
+    s.add_argument("--mu", type=float, help="fricción de Voellmy")
+    s.add_argument("--xi", type=float, help="turbulencia de Voellmy (m/s²)")
     s.add_argument("--csv")
     s.add_argument("--save", action="store_true", help="guardar el proyecto con resultados")
     s.add_argument("-v", "--verbose", action="store_true")

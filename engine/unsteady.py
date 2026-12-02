@@ -55,6 +55,7 @@ import time
 import numpy as np
 
 from .solver import UNITS, SteadySolver, SolverMessage
+from . import debris as _deb
 
 try:  # SciPy viene con QGIS; si falta se usa un solver denso de NumPy
     import scipy.sparse as _sp
@@ -81,7 +82,8 @@ def default_unsteady():
             "theta": 1.0, "max_iter": 30, "tol_z": None, "warmup": 20,
             "bcs": {},        # clave tramo -> {"up": bc|None, "dn": bc|None}
             "lateral": [],    # [{"reach": clave, "rs": float, "table": [[t_h, q]]}]
-            "initial_q": {}}  # clave tramo -> caudal inicial (opcional)
+            "initial_q": {},  # clave tramo -> caudal inicial (opcional)
+            "rheology": _deb.default_rheology()}   # agua o flujo de detritos
 
 
 def hydro(table, t_h):
@@ -110,7 +112,7 @@ class HydTables:
     equiespaciados, desde el fondo hasta bastante sobre el terreno más alto
     (donde la sección se prolonga con muros verticales)."""
 
-    FIELDS = ("A", "K", "T", "B", "SL", "SC", "SR", "FL", "FC", "FR")
+    FIELDS = ("A", "K", "T", "B", "SL", "SC", "SR", "FL", "FC", "FR", "R")
 
     def __init__(self, xss, kc, ext=3.0):
         n = len(xss)
@@ -129,6 +131,7 @@ class HydTables:
                 F["A"][i, k] = pr["A"]
                 F["K"][i, k] = pr["K"]
                 F["T"][i, k] = pr["T"]
+                F["R"][i, k] = pr["A"] / pr["P"] if pr["P"] > 0 else 0.0
                 F["B"][i, k] = 1.0 + (pr["alpha"] - 1.0) / 3.0   # β ≈ 1 + (α − 1)/3 (Chow)
                 F["SL"][i, k], F["SC"][i, k], F["SR"][i, k] = pr["Aw_z"]
                 K = pr["K"]
@@ -182,6 +185,7 @@ class _Model:
         self.max_iter = max(int(U.get("max_iter", 30)), 5)
         self.hdry = 0.001 if project.units == "SI" else 0.003
         self.messages = []
+        self.rheo = _deb.Rheology(U.get("rheology"), project.units)
         self._build()
         self.struct_q = [0.0] * len(self.structs)
 
@@ -456,8 +460,16 @@ class _Model:
                          s["reach"].label, st.label())
 
     def courant_dt(self, u, hc):
-        _, _, _, _, _, Lm = self.seg_props(hc)
+        A, _, _, _, _, Lm = self.seg_props(hc)
         uu = np.abs(u)[self.free]
+        if self.rheo.active and len(uu):
+            # la fluencia y la viscosidad dependen de la profundidad y se evalúan con la
+            # del paso anterior: Courant con la celeridad de las ondas (dinámica y
+            # cinemática), como los modelos explícitos de flujos de detritos
+            T = self.tab.interp(self.xs_levels(hc), np.arange(self.N), ("T",))[0]
+            dh = np.maximum(A, 0.0) / np.maximum(T, 1e-6)
+            dseg = np.maximum(dh[self.sL], dh[self.sR])[self.free]
+            uu = np.maximum(uu + np.sqrt(self.g * dseg), 3.0 * uu)
         if not len(uu):
             return math.inf
         with np.errstate(divide="ignore"):
@@ -479,12 +491,25 @@ class _Model:
             Q0[s_["seg"]] = self.struct_q[k]
         adv = self.advection(u0, Q0, A, B, Abar, Lm, t0_h)
         hx0 = self.xs_levels(hc0)
+        rheo = self.rheo
+        if rheo.active:
+            Rx = self.tab.interp(hx0, np.arange(self.N), ("R",))[0]
+            s0, cf = rheo.terms(0.5 * (Rx[sL] + Rx[sR]), Aup, Kj, u0)
+        else:
+            s0 = None
+            with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+                cf = Aup * Aup * np.abs(u0) / (Kj * Kj)
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-            D = 1.0 + dt * g * Aup * Aup * np.abs(u0) / (Kj * Kj)
+            D = 1.0 + dt * g * cf
             ua = (u0 - dt * adv - dt * g * (1 - th) * (hx0[sR] - hx0[sL]) / Lm) / D
             uc = dt * g * th / (Lm * D)
         ua = np.where(np.isfinite(ua), ua, 0.0)
         uc = np.where(np.isfinite(uc), uc, 0.0)
+        if s0 is not None:     # umbral de fluencia (velocidad que la fluencia puede frenar)
+            yv = np.where(np.isfinite(D), dt * g * s0 / D, np.inf)
+            yv[self.is_struct] = 0.0
+        else:
+            yv = None
         a = Aup * ua
         c = Aup * uc
         a[self.is_struct] = 0.0
@@ -510,8 +535,17 @@ class _Model:
         e1 = 1e-4 * (1.0 if self.p.units == "SI" else 3.28)
         for it in range(1, self.max_iter + 1):
             V, dV = self.volume_c(h)
-            Qn = a - c * (h[cR] - h[cL])
-            rows, cols, vals = [rows0], [cols0], [vals0]
+            if yv is None:
+                Qn = a - c * (h[cR] - h[cL])
+                rows, cols, vals = [rows0], [cols0], [vals0]
+            else:
+                w = ua - uc * (h[cR] - h[cL])
+                act = np.abs(w) > yv
+                Qn = np.where(act, Aup * (w - np.sign(w) * yv), 0.0)
+                ce = np.where(act, c, 1e-6 * c)[free_idx]
+                rows = [rows0]
+                cols = [cols0]
+                vals = [dt * th * np.concatenate([ce, -ce, ce, -ce])]
             for k, s_ in enumerate(self.structs):
                 j = s_["seg"]
                 hu, hd = h[cL[j]], h[cR[j]]
@@ -563,6 +597,8 @@ class _Model:
         else:
             return None
         u1 = ua - uc * (h[cR] - h[cL])
+        if yv is not None:
+            u1 = np.where(np.abs(u1) > yv, u1 - np.sign(u1) * yv, 0.0)
         Q1 = Aup * u1
         sq = []
         for k, s_ in enumerate(self.structs):
@@ -734,7 +770,26 @@ def validate(project, U):
                                 "coronamiento." % st.label())
                 if st.breach.get("trigger") == "ws" and st.breach.get("ws_trigger") is None:
                     errs.append("Falta el nivel que inicia la brecha (RS %s)." % st.label())
+    errs += _deb.validate(U.get("rheology"))
     return errs
+
+
+def bulked(U):
+    """Copia de los datos con los hidrogramas de caudal (de agua) multiplicados
+    por el factor de volumen de la mezcla 1/(1 − Cv)."""
+    bf = _deb.bulking_factor(U.get("rheology"))
+    if bf == 1.0:
+        return U, 1.0
+    U = copy.deepcopy(U)
+    for b in U["bcs"].values():
+        for side in ("up", "dn"):
+            bc = (b or {}).get(side)
+            if bc and bc.get("type") == "flow_hydrograph" and bc.get("table"):
+                bc["table"] = [[t, q * bf] for t, q in bc["table"]]
+    for lt in U.get("lateral", []) or []:
+        lt["table"] = [[t, q * bf] for t, q in lt.get("table") or []]
+    U["initial_q"] = {k: v * bf for k, v in (U.get("initial_q") or {}).items()}
+    return U, bf
 
 
 # =========================================================================
@@ -754,12 +809,18 @@ def run_unsteady(project, log=None, progress=None, cancel=None):
         for m in msgs:
             say(str(m))
         return False, msgs, None
+    U, bf = bulked(U)
     t_wall = time.time()
     say("Q-RAS – Flujo no permanente (Saint-Venant, malla alternada semi-implícita, θ = %.2f)"
         % float(U.get("theta", 1.0)))
     say("Preparando tablas hidráulicas de %d secciones..." % p.all_xs_count())
     model = _Model(p, U)
     say("  listo en %.1f s." % (time.time() - t_wall))
+    if model.rheo.active:
+        say("Fluido: " + model.rheo.describe())
+        if bf != 1.0:
+            say("  Los hidrogramas de caudal son de agua: se multiplican por %.2f "
+                "(volumen de la mezcla agua + sedimento)." % bf)
     say("Condición inicial: flujo permanente con los caudales de t = 0...")
     st0 = _initial_state(p, U, model)
     if st0 is None:
@@ -776,10 +837,13 @@ def run_unsteady(project, log=None, progress=None, cancel=None):
         map_dt = math.ceil(T_end / 48.0 / out_dt) * out_dt
         say("Aviso: demasiados instantes para mapas; se usará uno cada %.0f min." % (map_dt / 60))
 
-    def adv_step(h, u, t_h, dt_max, Qp=None):
+    def adv_step(h, u, t_h, dt_max, Qp=None, rem=None):
         """Un paso con Δt ≤ dt_max respetando Courant; si Newton no converge
-        se reintenta con Δt más pequeños."""
+        se reintenta con Δt más pequeños. ``rem`` = tiempo hasta la próxima
+        salida: los pasos se reparten para llegar justo a ella (sin pasos ínfimos)."""
         dt = min(dt_max, max(model.courant_dt(u, h), 0.01))
+        if rem is not None and rem > dt * (1 + 1e-9):
+            dt = rem / math.ceil(rem / dt - 1e-9)
         for _ in range(8):
             r = model.step(h, u, t_h, dt, Qp)
             if r is not None:
@@ -822,7 +886,8 @@ def run_unsteady(project, log=None, progress=None, cancel=None):
             break
         t_h = t / 3600.0
         model.update_triggers(h, t_h)
-        r, dt = adv_step(h, u, t_h, min(dt_user, next_out - t, T_end - t), Q)
+        rem = min(next_out - t, T_end - t)
+        r, dt = adv_step(h, u, t_h, min(dt_user, rem), Q, rem)
         if r is None:
             failed = True
             say("ERROR: el cálculo no converge en %s. Revise la geometría (secciones muy "
@@ -888,6 +953,20 @@ def run_unsteady(project, log=None, progress=None, cancel=None):
     if len(out_t) > 1 or not failed:
         results = _build_results(p, model, out_t, out_z, out_q, map_t, zmax, tzmax, q_at_zmax,
                                  qmax, vmax, {"vin": vin, "vout": vout, "dvol": dvol, "err": err})
+        if model.rheo.active:
+            zfin = model.xs_levels(h)
+            dsum = _deb.debris_summary(model, model.rheo, zfin, zmax, vmax)
+            moving = np.abs(model.node_q(Q, h, t / 3600.0))
+            results["debris"] = {"type": model.rheo.type, "describe": model.rheo.describe(),
+                                 "rho": model.rheo.rho, "bulking": bf,
+                                 "cv": model.rheo.cv, "reaches": dsum,
+                                 "stopped_pct": float(100.0 * np.mean(moving < 1e-3)),
+                                 "v_in": vin, "v_out": vout, "v_left": dvol}
+            hm = max(max(v["h_max"]) for v in dsum.values())
+            pm = max(max(v["p_max_kpa"]) for v in dsum.values())
+            say("Flujo de detritos: profundidad máxima %.2f, presión de impacto máxima %.0f kPa; "
+                "entró %.0f, salió %.0f y quedó en los cauces %.0f (volumen de la mezcla)."
+                % (hm, pm, vin, vout, dvol))
     for m in model.messages:
         say(str(m))
     say("Simulación terminada en %.1f s." % (time.time() - t_wall))
