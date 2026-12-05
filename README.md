@@ -13,7 +13,6 @@ normal.
   con el archivo `QMachine_Water-<versión>.zip`.
 - Para armar el ZIP desde este repositorio: `python scripts/build_zip.py` (queda en `dist/`).
 
-Manual paso a paso (en español): `Manual_Q_RAS_paso_a_paso.pdf`.
 
 ## Flujo de trabajo (igual que en HEC-RAS)
 

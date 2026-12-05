@@ -4,3 +4,5 @@ __pycache__/
 .vscode/
 dist/
 .pytest_cache/
+Manual_*.docx
+Manual_*.pdf
