@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Calibración automática del n de Manning contra niveles observados, y ayuda
-de scripting (uso de Q-RAS desde Python y la línea de comandos)."""
+de scripting (uso de QMachine-Water desde Python y la línea de comandos)."""
 import copy
 
 import numpy as np
@@ -421,8 +421,8 @@ class CalibrationDialog(QDialog):
         super().closeEvent(ev)
 
 
-SCRIPT_HELP = r'''# ----- Q-RAS desde la consola de Python de QGIS (Complementos → Consola de Python) -----
-from Q_RAS.engine import scripting as qr
+SCRIPT_HELP = r'''# ----- QMachine-Water desde la consola de Python de QGIS (Complementos → Consola de Python) -----
+from QMachine_Water.engine import scripting as qr
 
 p = qr.load(r"C:/proyectos/mi_rio.qras")      # o: p = qr.current_project() (el abierto)
 qr.run_steady(p)                               # flujo permanente (F5)
@@ -455,13 +455,13 @@ qr.run_unsteady(p, log=print)
 qr.export_csv(qr.debris_table(p), r"C:/proyectos/detritos.csv")
 
 # ----- Línea de comandos (sin abrir QGIS), desde la carpeta "plugins" del perfil -----
-#   python -m Q_RAS.engine.cli info      mi_rio.qras
-#   python -m Q_RAS.engine.cli run       mi_rio.qras --csv resultados.csv
-#   python -m Q_RAS.engine.cli run       mi_rio.qras --unsteady --save
-#   python -m Q_RAS.engine.cli calibrate mi_rio.qras marcas.csv --zones both --save cal.qras
-#   python -m Q_RAS.engine.cli sweep     mi_rio.qras --param flow_factor --values 0.8 1 1.2 --rs 975
-#   python -m Q_RAS.engine.cli sediment  mi_rio.qras --clear-water --csv lecho.csv
-#   python -m Q_RAS.engine.cli run       quebrada.qras --unsteady --fluid bingham --cv 0.45
+#   python -m QMachine_Water.engine.cli info      mi_rio.qras
+#   python -m QMachine_Water.engine.cli run       mi_rio.qras --csv resultados.csv
+#   python -m QMachine_Water.engine.cli run       mi_rio.qras --unsteady --save
+#   python -m QMachine_Water.engine.cli calibrate mi_rio.qras marcas.csv --zones both --save cal.qras
+#   python -m QMachine_Water.engine.cli sweep     mi_rio.qras --param flow_factor --values 0.8 1 1.2 --rs 975
+#   python -m QMachine_Water.engine.cli sediment  mi_rio.qras --clear-water --csv lecho.csv
+#   python -m QMachine_Water.engine.cli run       quebrada.qras --unsteady --fluid bingham --cv 0.45
 # Use el Python de QGIS (OSGeo4W Shell o python-qgis.bat) o cualquier Python con NumPy.
 '''
 
@@ -470,10 +470,10 @@ class ScriptingHelp(QDialog):
     def __init__(self, main, parent=None):
         super().__init__(parent)
         self.main = main
-        self.setWindowTitle("Scripting: Q-RAS desde Python y la línea de comandos")
+        self.setWindowTitle("Scripting: QMachine-Water desde Python y la línea de comandos")
         self.resize(900, 640)
         v = QVBoxLayout(self)
-        lb = QLabel("Todo el motor de Q-RAS se puede usar sin ventanas: para correr muchos "
+        lb = QLabel("Todo el motor de QMachine-Water se puede usar sin ventanas: para correr muchos "
                     "escenarios, automatizar informes o calcular en otro PC. El proyecto "
                     "abierto en la ventana principal es <b>qr.current_project()</b> en la "
                     "consola de Python de QGIS.")

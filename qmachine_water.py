@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Clase principal del plugin Q-RAS para QGIS."""
+"""Clase principal del plugin QMachine-Water para QGIS."""
 import os
 
 from .gui.common import QAction, icon, PLUGIN_DIR
 from qgis.PyQt.QtGui import QIcon
 
 
-class QRasPlugin:
+class QMachineWaterPlugin:
     def __init__(self, iface):
         self.iface = iface
-        self.menu = "&Q-RAS"
+        self.menu = "&QMachine-Water"
         self.actions = []
         self.toolbar = None
         self.main = None
@@ -24,9 +24,9 @@ class QRasPlugin:
         return a
 
     def initGui(self):
-        self.toolbar = self.iface.addToolBar("Q-RAS")
-        self.toolbar.setObjectName("Q-RAS_toolbar")
-        self._add(QIcon(os.path.join(PLUGIN_DIR, "icon.svg")), "Q-RAS (ventana principal)",
+        self.toolbar = self.iface.addToolBar("QMachine-Water")
+        self.toolbar.setObjectName("QMachineWater_toolbar")
+        self._add(QIcon(os.path.join(PLUGIN_DIR, "icon.svg")), "QMachine-Water (ventana principal)",
                   self.run)
         self._add(icon("geometry"), "Datos geométricos", lambda: self._go("show_geometry"))
         self._add(icon("flow"), "Datos de flujo permanente", lambda: self._go("show_flow"))

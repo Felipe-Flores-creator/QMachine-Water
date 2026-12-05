@@ -1,24 +1,42 @@
 [general]
-name=Q-RAS
+name=QMachine-Water
 qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
 supportsQt6=True
-description=Modelación hidráulica 1D de flujo permanente y no permanente al estilo HEC-RAS dentro de QGIS: redes de tramos, vertederos con compuertas, puentes y alcantarillas, hidrología lluvia–caudal, calibración automática del n, scripting, transporte de sedimentos con lecho móvil, flujos de detritos y de barro, rotura de presas, socavación y RAS Mapper.
-version=3.6.0
+description=1D steady and unsteady river hydraulics inside QGIS: reach networks, weirs and gates, bridges and culverts, rainfall-runoff hydrology, automatic Manning's n calibration, mobile-bed sediment transport, debris and mud flows, dam breaks, scour and flood mapping.
+version=3.7.0
 author=Felipe Flores
-email=
-about=Q-RAS reproduce el flujo de trabajo de HEC-RAS para flujo permanente 1D: editor de datos geométricos (secciones estación-elevación, bancas, n de Manning LOB/Canal/ROB y variación horizontal, longitudes de tramo, coeficientes de contracción/expansión, áreas inefectivas, diques e interpolación de secciones), datos de flujo permanente con múltiples perfiles y condiciones de borde (nivel conocido, profundidad normal, crítica), redes de tramos con uniones (confluencias y bifurcaciones, con optimización del reparto de caudal), estructuras en línea (vertederos con perfil de cresta y compuertas), puentes (método de energía con control crítico, pilas de Yarnell, flujo a presión y vertimiento sobre el tablero) y alcantarillas circulares o de cajón (control de entrada y de salida según FHWA HDS-5, sobrevertimiento del camino), cálculo por el método del paso estándar en régimen subcrítico, supercrítico o mixto, distribución de velocidades por franjas, herramientas de diseño hidráulico (socavación por contracción, en pilas y estribos según HEC-18; canal uniforme; capacidad de transporte de sedimentos), gráficos de secciones, perfil longitudinal, curvas de descarga y perspectiva XYZ, tablas de resultados estándar, flujo no permanente (Saint-Venant en malla alternada semi-implícita, robusto con pendientes fuertes, régimen mixto, roturas de presa con parámetros de Froehlich 2008 y cauces que se secan; hidrogramas de caudal o nivel, curva de descarga, caudales laterales, hidrogramas y animación del perfil), hidrología lluvia–caudal para generar los hidrogramas (tormenta de diseño SCS tipo II, IDF por bloques alternos o tabla; pérdidas por número de curva SCS, Green-Ampt o inicial y constante; hidrograma unitario del SCS y caudal base), calibración automática del n de Manning contra marcas de crecida o hidrogramas de nivel (mínimos cuadrados acotados, factores por zona y por tramo), transporte de sedimentos con lecho móvil (ecuación de Exner con flujo cuasi no permanente, Meyer-Peter & Müller, Wong-Parker, Engelund-Hansen y Wilcock-Crowe, varias fracciones con capa activa y acorazamiento, agradación y degradación), flujos de detritos y de barro en el flujo no permanente (Bingham cuadrático de O'Brien y Julien como FLO-2D, Voellmy como RAMMS; detención y depósito, factor de volumen de la mezcla, presión de impacto), uso desde Python y desde la línea de comandos (escenarios, exportación CSV), y un RAS Mapper integrado con QGIS para construir la geometría desde un MDE y generar rasters de nivel de agua, profundidad y velocidad, además del polígono de inundación. No está afiliado al USACE/HEC.
-tracker=
-repository=
+email=felipe.ignacio.geo@gmail.com
+about=QMachine-Water is a one-dimensional river hydraulics model that runs entirely inside QGIS, following a workflow familiar to HEC-RAS users. It is designed to run well on an ordinary PC and has no external dependencies beyond NumPy (SciPy and Matplotlib are used when available; both ship with QGIS).
+
+    Features:
+    - Geometry editor: station-elevation cross sections, bank stations, LOB/Channel/ROB and horizontally varying Manning's n, reach lengths, contraction/expansion coefficients, ineffective flow areas, levees and cross-section interpolation.
+    - Steady flow by the standard step method (subcritical, supercritical and mixed regime) with multiple profiles and boundary conditions (known WS, normal depth, critical depth).
+    - Reach networks with junctions (confluences and splits, with flow-split optimisation).
+    - Inline structures (weirs with crest profile and gates), bridges (energy, Yarnell, pressure and weir flow over the deck) and circular or box culverts (FHWA HDS-5 inlet and outlet control, road overtopping).
+    - Unsteady flow (Saint-Venant on a staggered semi-implicit grid, robust with steep slopes, mixed regime, wetting and drying) including dam breaches with Froehlich (2008) parameters, flow and stage hydrographs, rating curves, lateral inflows and profile animation.
+    - Rainfall-runoff hydrology: SCS type II and IDF design storms, SCS curve number, Green-Ampt or initial/constant losses, SCS unit hydrograph and baseflow.
+    - Automatic Manning's n calibration against high-water marks or stage hydrographs.
+    - Mobile-bed sediment transport (Exner, quasi-unsteady flow; Meyer-Peter & Müller, Wong-Parker, Engelund-Hansen, Wilcock-Crowe; multiple grain classes with active layer and armouring).
+    - Debris and mud flows (quadratic Bingham rheology after O'Brien and Julien, and Voellmy), with stopping and deposition, bulking factor and impact pressure.
+    - Hydraulic design tools (HEC-18 contraction, pier and abutment scour; uniform channel design; sediment transport capacity).
+    - GIS integration: build the geometry from a DEM and drawn centerlines and cut lines, and export water surface, depth and velocity rasters plus the flood extent polygon.
+    - Python scripting API and command-line interface for scenarios, calibration and CSV export.
+
+    The user interface and the step-by-step manual are in Spanish. QMachine-Water is an independent project and is not affiliated with or endorsed by the US Army Corps of Engineers or its Hydrologic Engineering Center (HEC). Always check results before using them for design.
+homepage=https://github.com/Felipe-Flores-creator/QMachine-Water
+tracker=https://github.com/Felipe-Flores-creator/QMachine-Water/issues
+repository=https://github.com/Felipe-Flores-creator/QMachine-Water
 category=Plugins
 icon=icon.svg
-tags=hec-ras, debris flow, flujo de detritos, aluvión, mudflow, voellmy, bingham, sediment, sedimentos, exner, hec-hms, calibración, calibration, scripting, q-ras, hidrología, scs, curve number, junction, weir, bridge, culvert, puente, alcantarilla, scour, socavación, hidráulica, hydraulics, flood, inundación, manning, cross section, river, 1D
-changelog=3.6.0 Flujos de detritos y de barro: el flujo no permanente acepta fluidos no newtonianos (Bingham cuadrático de FLO-2D con materiales de O'Brien y Julien, o Voellmy de RAMMS), con tensión de fluencia que detiene la masa y deja un depósito, factor de volumen 1/(1 − Cv), profundidad, velocidad, presión de impacto y espesor final por sección; también desde Python y la línea de comandos.
-    3.5.0 Transporte de sedimentos con lecho móvil (Exner): flujo cuasi no permanente, cuatro funciones de transporte, granulometría con capa activa (acorazamiento), aporte en equilibrio, curva o agua clara, límite de erosión, resultados en el tiempo y lecho final aplicable a la geometría; también desde Python y la línea de comandos.
-    3.4.0 Calibración automática del n de Manning (permanente con marcas de crecida o no permanente con hidrogramas de nivel), API de scripting (engine/scripting.py) y línea de comandos (python -m Q_RAS.engine.cli) para escenarios, calibración y exportación CSV.
-    3.3.0 Hidrología lluvia–caudal: tormenta de diseño (SCS tipo II, curva IDF por bloques alternos o tabla), subcuencas con número de curva SCS, Green-Ampt o pérdida inicial y constante, hidrograma unitario del SCS, caudal base y envío al flujo no permanente. Puentes y alcantarillas en flujo no permanente con familias de curvas (mucho más rápido).
-    3.2.0 Puentes (energía, Yarnell, presión y vertimiento sobre el tablero) y alcantarillas (FHWA HDS-5, control de entrada y de salida, varios barriles, sobrevertimiento del camino), en flujo permanente y no permanente.
-    3.1.0 Flujo no permanente: crecidas, roturas de presa (brecha con Froehlich 2008), hidrogramas de caudal y nivel, curva de descarga, caudales laterales, hidrogramas y animación del perfil.
-    3.0.0 Nuevo nombre Q-RAS. Uniones entre tramos, vertederos y compuertas, herramientas de diseño hidráulico, distribución de velocidades por franjas y gráficos renovados.
+tags=hydraulics,hydrology,river,flood,flood mapping,1d,hec-ras,steady flow,unsteady flow,dam break,manning,cross section,bridge,culvert,weir,scour,sediment transport,debris flow,mudflow,calibration,water
+changelog=3.7.0 Project renamed QMachine-Water (formerly Q-RAS). Metadata in English, GPL-2.0-or-later license, packaging for the QGIS plugin repository. Existing .qras projects open unchanged.
+    3.6.0 Debris and mud flows in unsteady flow: quadratic Bingham (O'Brien and Julien) and Voellmy rheologies, yield-stress stopping and deposition, bulking factor 1/(1 - Cv), impact pressure and final deposit thickness; also from Python and the command line.
+    3.5.0 Mobile-bed sediment transport (Exner): quasi-unsteady flow, four transport functions, grain-size classes with active layer and armouring, equilibrium, rating-curve or clear-water supply, erosion limit, time series and final bed applicable to the geometry.
+    3.4.0 Automatic Manning's n calibration (steady with high-water marks or unsteady with stage hydrographs), Python scripting API and command-line interface.
+    3.3.0 Rainfall-runoff hydrology (SCS type II and IDF design storms, SCS curve number, Green-Ampt, initial/constant losses, SCS unit hydrograph, baseflow). Faster bridges and culverts in unsteady flow using rating-curve families.
+    3.2.0 Bridges (energy, Yarnell, pressure and weir flow) and culverts (FHWA HDS-5 inlet/outlet control, multiple barrels, road overtopping) in steady and unsteady flow.
+    3.1.0 Unsteady flow: floods, dam breaches (Froehlich 2008), flow and stage hydrographs, rating curves, lateral inflows, hydrograph plots and profile animation.
+    3.0.0 Reach junctions, weirs and gates, hydraulic design tools, velocity distribution and redesigned plots.
 experimental=False
 deprecated=False

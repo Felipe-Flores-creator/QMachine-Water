@@ -200,7 +200,7 @@ def test_series_from_hydrograph_keeps_volume():
     blocks = SED.series_from_hydrograph(tab, block_h=2.0)
     vol = sum(b["duration_h"] * b["q"] for b in blocks)
     t = np.linspace(0, 24, 2401)
-    ref = np.trapz(np.interp(t, [r[0] for r in tab], [r[1] for r in tab]), t)
+    ref = (getattr(np, "trapezoid", None) or np.trapz)(np.interp(t, [r[0] for r in tab], [r[1] for r in tab]), t)
     assert len(blocks) == 12
     assert abs(vol - ref) / ref < 1e-3
 

@@ -7,7 +7,7 @@ Por qué este esquema
 El esquema implícito centrado de Preissmann (el de HEC-RAS / UNET) es preciso
 en ríos tranquilos, pero se vuelve inestable con pendientes fuertes, régimen
 mixto (resaltos), frentes de onda y cauces casi secos (roturas de presa):
-aparecen oscilaciones en zigzag y Newton deja de converger. Q-RAS usa en cambio
+aparecen oscilaciones en zigzag y Newton deja de converger. QMachine-Water usa en cambio
 el enfoque de los modelos 1D/2D de Deltares (SOBEK, D-Flow), robusto en todos
 esos casos y liviano:
 
@@ -811,7 +811,7 @@ def run_unsteady(project, log=None, progress=None, cancel=None):
         return False, msgs, None
     U, bf = bulked(U)
     t_wall = time.time()
-    say("Q-RAS – Flujo no permanente (Saint-Venant, malla alternada semi-implícita, θ = %.2f)"
+    say("QMachine-Water – Flujo no permanente (Saint-Venant, malla alternada semi-implícita, θ = %.2f)"
         % float(U.get("theta", 1.0)))
     say("Preparando tablas hidráulicas de %d secciones..." % p.all_xs_count())
     model = _Model(p, U)

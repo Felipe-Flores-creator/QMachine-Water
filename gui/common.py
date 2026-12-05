@@ -157,15 +157,15 @@ def parse_float(text):
     return float(t)
 
 
-def info(parent, text, title="Q-RAS"):
+def info(parent, text, title="QMachine-Water"):
     QMessageBox.information(parent, title, text)
 
 
-def warn(parent, text, title="Q-RAS"):
+def warn(parent, text, title="QMachine-Water"):
     QMessageBox.warning(parent, title, text)
 
 
-def ask(parent, text, title="Q-RAS"):
+def ask(parent, text, title="QMachine-Water"):
     r = QMessageBox.question(parent, title, text,
                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
     return r == QMessageBox.StandardButton.Yes

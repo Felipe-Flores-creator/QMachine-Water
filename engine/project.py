@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Modelo de datos del proyecto Q-RAS (equivalente a los archivos .prj, .g01,
+Modelo de datos del proyecto QMachine-Water (equivalente a los archivos .prj, .g01,
 .f01 y .p01 de HEC-RAS, pero en un único archivo JSON *.qras).
 """
 import copy
@@ -21,7 +21,7 @@ from .calibration import default_calibration
 from .sediment import default_sediment, run_sediment
 
 FILE_VERSION = 4
-APP_NAME = "Q-RAS"
+APP_NAME = "QMachine-Water"
 REGIMES = ("subcritical", "supercritical", "mixed")
 REGIME_LABELS = {"subcritical": "Subcrítico", "supercritical": "Supercrítico",
                  "mixed": "Mixto"}
@@ -332,7 +332,7 @@ class Project:
                                 % (k, seen_dn[k], nm))
                 seen_dn[k] = nm
         if not errs and self._network_order("sub") is None:
-            errs.append("Las uniones forman un circuito cerrado; Q-RAS solo resuelve "
+            errs.append("Las uniones forman un circuito cerrado; QMachine-Water solo resuelve "
                         "redes dendríticas (confluencias y bifurcaciones sin lazos).")
         return errs
 

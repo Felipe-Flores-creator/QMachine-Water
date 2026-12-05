@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-Funciones de alto nivel para usar Q-RAS desde Python, sin ventanas: en la
+Funciones de alto nivel para usar QMachine-Water desde Python, sin ventanas: en la
 consola de Python de QGIS, en un script o en la línea de comandos
-(``python -m Q_RAS.engine.cli``). Solo usa NumPy (y SciPy si está), así que
+(``python -m QMachine_Water.engine.cli``). Solo usa NumPy (y SciPy si está), así que
 también corre fuera de QGIS.
 
 Ejemplo (consola de Python de QGIS)::
 
-    from Q_RAS.engine import scripting as qr
+    from QMachine_Water.engine import scripting as qr
     p = qr.load(r"C:/proyectos/mi_rio.qras")
     qr.run_steady(p)
     filas = qr.results_table(p, profile="Q100")
@@ -32,16 +32,17 @@ COLUMNS = [("reach", "Tramo"), ("rs", "RS"), ("profile", "Perfil"), ("q", "Q tot
 
 
 def current_project():
-    """Proyecto abierto en la ventana principal de Q-RAS (solo dentro de QGIS)."""
+    """Proyecto abierto en la ventana principal de QMachine-Water (solo dentro de QGIS)."""
     try:
         from qgis.utils import plugins
     except ImportError:
         raise ValueError("current_project() solo funciona dentro de QGIS.")
-    for name, plug in plugins.items():
-        main = getattr(plug, "main", None)
-        if main is not None and hasattr(main, "project") and name.lower().startswith("q_ras"):
-            return main.project
-    raise ValueError("Abra primero la ventana principal de Q-RAS.")
+    pkg = __name__.split(".")[0]        # carpeta del plugin (QMachine_Water, Q_RAS...)
+    plug = plugins.get(pkg)
+    main = getattr(plug, "main", None)
+    if main is not None and hasattr(main, "project"):
+        return main.project
+    raise ValueError("Abra primero la ventana principal de QMachine-Water.")
 
 
 def load(path):

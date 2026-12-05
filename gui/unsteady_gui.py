@@ -205,7 +205,7 @@ class UnsteadyFlowEditor(QDialog):
         g.addWidget(QLabel("Δt máximo de cálculo (s):"), r, 0)
         self.spDt = spin(60, 0.1, 86400, 1)
         g.addWidget(self.spDt, r, 1)
-        g.addWidget(QLabel("<i>Q-RAS lo reduce solo cuando el agua va rápida (Courant "
+        g.addWidget(QLabel("<i>QMachine-Water lo reduce solo cuando el agua va rápida (Courant "
                            "≤ 0,9) o en un paso difícil.</i>"), r, 2)
         r += 1
         g.addWidget(QLabel("Intervalo de resultados (min):"), r, 0)

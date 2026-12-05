@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-Q-RAS por línea de comandos (sin QGIS, solo NumPy/SciPy).
+QMachine-Water por línea de comandos (sin QGIS, solo NumPy/SciPy).
 
 Desde la carpeta que contiene la carpeta del plugin (por ejemplo, la carpeta
 ``plugins`` del perfil de QGIS)::
 
-    python -m Q_RAS.engine.cli info     proyecto.qras
-    python -m Q_RAS.engine.cli run      proyecto.qras [--unsteady] [--csv resultados.csv] [--save]
+    python -m QMachine_Water.engine.cli info     proyecto.qras
+    python -m QMachine_Water.engine.cli run      proyecto.qras [--unsteady] [--csv resultados.csv] [--save]
                                         [--fluid water|bingham|voellmy] [--cv 0.45]
                                         [--material aspen1] [--mu 0.1] [--xi 500]
-    python -m Q_RAS.engine.cli calibrate proyecto.qras observaciones.csv
+    python -m QMachine_Water.engine.cli calibrate proyecto.qras observaciones.csv
                                         [--zones both|channel|overbank|single]
                                         [--by-reach] [--min 0.5] [--max 2.0]
                                         [--max-runs 60] [--save calibrado.qras]
-    python -m Q_RAS.engine.cli sweep    proyecto.qras --param flow_factor --values 0.8 1 1.2
+    python -m QMachine_Water.engine.cli sweep    proyecto.qras --param flow_factor --values 0.8 1 1.2
                                         [--rs 975] [--csv barrido.csv]
 
 Las observaciones son un CSV con columnas  tramo;rs;perfil;ws[;peso].
@@ -149,8 +149,8 @@ def main(argv=None):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:  # pragma: no cover
         pass
-    ap = argparse.ArgumentParser(prog="python -m Q_RAS.engine.cli",
-                                 description="Q-RAS sin ventanas: calcular, calibrar el n, "
+    ap = argparse.ArgumentParser(prog="python -m QMachine_Water.engine.cli",
+                                 description="QMachine-Water sin ventanas: calcular, calibrar el n, "
                                              "sedimentos y escenarios.")
     sp = ap.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("info", help="resumen del proyecto")

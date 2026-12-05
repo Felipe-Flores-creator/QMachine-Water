@@ -39,13 +39,13 @@ class RasMapper(QDialog):
         self.main = main
         self.iface = main.iface
         self.layers = {}
-        self.setWindowTitle("RAS Mapper – Q-RAS")
+        self.setWindowTitle("RAS Mapper – QMachine-Water")
         self.resize(760, 640)
         v = QVBoxLayout(self)
         self.tabs = QTabWidget()
         v.addWidget(self.tabs, 1)
         self.tabs.addTab(self._tab_layers(), "1. Capas de geometría")
-        self.tabs.addTab(self._tab_import(), "2. Importar a Q-RAS")
+        self.tabs.addTab(self._tab_import(), "2. Importar a QMachine-Water")
         self.tabs.addTab(self._tab_map(), "3. Mapas de resultados")
         self.progress = QProgressBar()
         v.addWidget(self.progress)
@@ -216,7 +216,7 @@ class RasMapper(QDialog):
         self.chkReplace.setChecked(True)
         g.addWidget(self.chkReplace, r, 0, 1, 4)
         r += 1
-        b = QPushButton("Importar geometría a Q-RAS")
+        b = QPushButton("Importar geometría a QMachine-Water")
         b.clicked.connect(self.do_import)
         g.addWidget(b, r, 0, 1, 4)
         r += 1
@@ -364,7 +364,7 @@ class RasMapper(QDialog):
         if not self.edOut.text():
             fp = self.main.project.file_path
             if fp:
-                self.edOut.setText(os.path.join(os.path.dirname(fp), "Q-RAS_mapas"))
+                self.edOut.setText(os.path.join(os.path.dirname(fp), "QMachine-Water_mapas"))
 
     def pick_out(self):
         d = QFileDialog.getExistingDirectory(self, "Carpeta de salida", self.edOut.text())
@@ -384,7 +384,7 @@ class RasMapper(QDialog):
         out = self.edOut.text().strip()
         if not out:
             import tempfile
-            out = os.path.join(tempfile.gettempdir(), "Q-RAS_mapas")
+            out = os.path.join(tempfile.gettempdir(), "QMachine-Water_mapas")
             self.edOut.setText(out)
         opts = {k: c.isChecked() for k, c in self.chk.items()}
         idxs = range(len(p.results["profiles"])) if all_profiles else [self.cbProf.currentIndex()]

@@ -1,15 +1,25 @@
-# Q-RAS – Modelación hidráulica 1D estilo HEC-RAS para QGIS
+# QMachine-Water – Modelación hidráulica 1D estilo HEC-RAS para QGIS
 
 Plugin para QGIS 4 (compatible también con QGIS ≥ 3.34) que reproduce el flujo de trabajo de
 HEC-RAS para **flujo permanente y no permanente 1D**, con redes de ríos, estructuras en línea,
 rotura de presas y herramientas de diseño hidráulico. Pensado para funcionar bien en un PC
 normal.
 
+> **Antes llamado Q-RAS.** Los proyectos `*.qras` existentes se abren sin cambios.
+
+## Instalación
+- **Desde QGIS:** *Complementos > Administrar e instalar complementos*, buscar **QMachine-Water**.
+- **Desde un ZIP:** *Complementos > Administrar e instalar complementos > Instalar a partir de ZIP*
+  con el archivo `QMachine_Water-<versión>.zip`.
+- Para armar el ZIP desde este repositorio: `python scripts/build_zip.py` (queda en `dist/`).
+
+Manual paso a paso (en español): `Manual_Q_RAS_paso_a_paso.pdf`.
+
 ## Flujo de trabajo (igual que en HEC-RAS)
 
-| HEC-RAS | Q-RAS |
+| HEC-RAS | QMachine-Water |
 |---|---|
-| Ventana principal (Proyecto/Plan/Geometría/Flujo) | `Q-RAS (ventana principal)` |
+| Ventana principal (Proyecto/Plan/Geometría/Flujo) | `QMachine-Water (ventana principal)` |
 | Geometric Data | **Editar > Datos geométricos** |
 | Junctions | **Editar > Uniones entre tramos** |
 | Inline Structures | **Editar > Estructuras en línea (vertederos / compuertas)** |
@@ -20,7 +30,7 @@ normal.
 | Calibración de n (Automated n Value Calibration) | **Ejecutar > Calibración automática de n** |
 | Sediment Data + Quasi-Unsteady Flow + Sediment Analysis | **Ejecutar > Transporte de sedimentos (lecho móvil)** |
 | Non-Newtonian / Mud and Debris Flow (unsteady) | **Editar > Datos de flujo no permanente > pestaña Tipo de fluido** |
-| HEC-RAS Controller / scripting | `engine/scripting.py`, `python -m Q_RAS.engine.cli` (**Ayuda > Scripting**) |
+| HEC-RAS Controller / scripting | `engine/scripting.py`, `python -m QMachine_Water.engine.cli` (**Ayuda > Scripting**) |
 | Unsteady Flow Data | **Editar > Datos de flujo no permanente** |
 | Unsteady Flow Analysis | **Ejecutar > Análisis de flujo no permanente** (F6) |
 | Stage and Flow Hydrographs / animación | **Ver > Hidrogramas y animación** |
@@ -36,7 +46,7 @@ normal.
 2. **Con un MDE propio (RAS Mapper):**
    1. *Capas de geometría*: crear capas y dibujar los ejes (aguas arriba → aguas abajo, campos
       River/Reach), bancas y líneas de flujo opcionales; o *Generar cortes XS* automáticamente.
-   2. *Importar a Q-RAS*: elegir MDE, eje y cortes → se extraen estación-elevación, River
+   2. *Importar a QMachine-Water*: elegir MDE, eje y cortes → se extraen estación-elevación, River
       Station, bancas, longitudes LOB/Canal/ROB y n. Si hay varios ejes que se tocan en sus
       extremos, se crean las **uniones** automáticamente.
    3. Revisar en *Datos geométricos*, agregar vertederos, definir caudales y condiciones de
@@ -109,7 +119,7 @@ normal.
 
 ### Transporte de sedimentos con lecho móvil (`engine/sediment.py`)
 - Ecuación de **Exner** con flujo **cuasi no permanente** (bloques de caudal constante, como
-  HEC-RAS): la hidráulica es el flujo permanente de Q-RAS (con puentes, alcantarillas,
+  HEC-RAS): la hidráulica es el flujo permanente de QMachine-Water (con puentes, alcantarillas,
   vertederos y uniones) y se recalcula cuando el lecho cambia más que una fracción de la
   profundidad. Paso de tiempo adaptativo; balance de masa exacto.
 - Funciones de transporte: **Meyer-Peter & Müller**, **Wong & Parker**, **Engelund-Hansen** y
@@ -138,7 +148,7 @@ normal.
 
 ### Scripting y línea de comandos
 ```python
-from Q_RAS.engine import scripting as qr
+from QMachine_Water.engine import scripting as qr
 p = qr.load("mi_rio.qras")            # o qr.current_project() dentro de QGIS
 qr.run_steady(p)
 qr.export_csv(qr.results_table(p), "resultados.csv")
@@ -149,11 +159,11 @@ qr.set_fluid(p, "voellmy", mu=0.1, xi=500); qr.run_unsteady(p)   # flujo de detr
 qr.export_csv(qr.debris_table(p), "detritos.csv")
 ```
 ```
-python -m Q_RAS.engine.cli run       mi_rio.qras --csv resultados.csv
-python -m Q_RAS.engine.cli calibrate mi_rio.qras marcas.csv --zones both --save calibrado.qras
-python -m Q_RAS.engine.cli sweep     mi_rio.qras --param n_factor --values 0.9 1 1.1 --rs 975
-python -m Q_RAS.engine.cli sediment  mi_rio.qras --clear-water --csv lecho.csv
-python -m Q_RAS.engine.cli run       quebrada.qras --unsteady --fluid bingham --cv 0.45
+python -m QMachine_Water.engine.cli run       mi_rio.qras --csv resultados.csv
+python -m QMachine_Water.engine.cli calibrate mi_rio.qras marcas.csv --zones both --save calibrado.qras
+python -m QMachine_Water.engine.cli sweep     mi_rio.qras --param n_factor --values 0.9 1 1.1 --rs 975
+python -m QMachine_Water.engine.cli sediment  mi_rio.qras --clear-water --csv lecho.csv
+python -m QMachine_Water.engine.cli run       quebrada.qras --unsteady --fluid bingham --cv 0.45
 ```
 
 ## Pruebas
@@ -177,4 +187,7 @@ En sedimentos, el cambio del lecho es uniforme en el ancho mojado (veneer), sin 
 las planicies fuera de los límites móviles. En flujos de detritos la concentración es constante
 (no se separa el sedimento del agua), el flujo es 1D por los transectos (sin abanico 2D) y las
 estructuras usan las fórmulas del agua.
-Q-RAS no está afiliado al USACE/HEC; verifique los resultados antes de usarlos en diseño.
+QMachine-Water no está afiliado al USACE/HEC; verifique los resultados antes de usarlos en diseño.
+
+## Licencia
+GPL-2.0-or-later (ver `LICENSE`).

@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 *.qras.bak
 .vscode/
+dist/
+.pytest_cache/

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Ventana principal de Q-RAS (imitando la ventana principal de HEC-RAS)."""
+"""Ventana principal de QMachine-Water (imitando la ventana principal de HEC-RAS)."""
 import os
 
 from qgis.PyQt.QtCore import Qt
@@ -18,7 +18,7 @@ from .run_dialog import RunDialog
 from .results import (XSPlotWindow, ProfilePlotWindow, RatingCurveWindow, XYZWindow,
                       TableWindow)
 
-FILE_FILTER = "Proyecto Q-RAS (*.qras)"
+FILE_FILTER = "Proyecto QMachine-Water (*.qras)"
 
 
 class ProjectPropsDialog(QDialog):
@@ -154,7 +154,7 @@ class QRasMainWindow(QMainWindow):
         A["mapper"] = self._act("RAS Mapper...", self.show_mapper, "mapper",
                                 "RAS Mapper: geometría GIS y mapas de inundación")
         A["showgeom"] = self._act("Mostrar geometría en el mapa", self.show_geom_on_map)
-        A["about"] = self._act("Acerca de Q-RAS...", self.about)
+        A["about"] = self._act("Acerca de QMachine-Water...", self.about)
         self.A = A
 
     def _build_menu(self):
@@ -357,7 +357,7 @@ class QRasMainWindow(QMainWindow):
     def open_project(self):
         if not self.confirm_discard():
             return
-        path, _ = QFileDialog.getOpenFileName(self, "Abrir proyecto Q-RAS", "", FILE_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, "Abrir proyecto QMachine-Water", "", FILE_FILTER)
         if not path:
             return
         try:
@@ -379,7 +379,7 @@ class QRasMainWindow(QMainWindow):
         return True
 
     def save_project_as(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Guardar proyecto Q-RAS",
+        path, _ = QFileDialog.getSaveFileName(self, "Guardar proyecto QMachine-Water",
                                               self.project.file_path or "", FILE_FILTER)
         if not path:
             return False
@@ -607,7 +607,7 @@ class QRasMainWindow(QMainWindow):
 
     # -------------------------------------------------------------- misc
     def about(self):
-        info(self, "<b>Q-RAS</b> – Modelación hidráulica 1D en QGIS inspirada en HEC-RAS.<br><br>"
+        info(self, "<b>QMachine-Water</b> – Modelación hidráulica 1D en QGIS inspirada en HEC-RAS.<br><br>"
                    "Flujo permanente gradualmente variado por el método del paso estándar "
                    "(ecuación de energía), subdivisión LOB/Canal/ROB, coeficiente α, "
                    "pérdidas por contracción/expansión, profundidad crítica, régimen "
@@ -617,7 +617,7 @@ class QRasMainWindow(QMainWindow):
                    "interpolación de secciones, herramientas de diseño (socavación en puentes, "
                    "canal uniforme, transporte de sedimentos) y mapeo de inundación "
                    "(RAS Mapper).<br><br>"
-                   "Q-RAS no está afiliado al USACE ni al Hydrologic Engineering Center. "
+                   "QMachine-Water no está afiliado al USACE ni al Hydrologic Engineering Center. "
                    "Verifique los resultados antes de usarlos en diseño.")
 
     def closeEvent(self, ev):

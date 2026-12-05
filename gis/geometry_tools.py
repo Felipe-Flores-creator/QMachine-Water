@@ -13,8 +13,8 @@ from qgis.core import (QgsProject, QgsVectorLayer, QgsFeature, QgsGeometry,
 from ..engine.xsection import CrossSection
 from ..engine.project import Reach
 
-GROUP_GEOM = "Q-RAS – Geometría"
-GROUP_RES = "Q-RAS – Resultados"
+GROUP_GEOM = "QMachine-Water – Geometría"
+GROUP_RES = "QMachine-Water – Resultados"
 
 
 # ------------------------------------------------------------------ util
@@ -455,9 +455,9 @@ def import_geometry(dem_layer, cl_layer, river_field, reach_field, xs_layer,
 def project_geometry_layers(project):
     """Crea capas de memoria con el eje y las secciones del proyecto."""
     crs = project.crs or QgsProject.instance().crs().authid()
-    cl = memory_layer("LineString", "Q-RAS Eje", crs,
+    cl = memory_layer("LineString", "QMachine-Water Eje", crs,
                       [("River", "string(60)"), ("Reach", "string(60)")])
-    xl = memory_layer("LineString", "Q-RAS Secciones", crs,
+    xl = memory_layer("LineString", "QMachine-Water Secciones", crs,
                       [("River", "string(60)"), ("Reach", "string(60)"), ("RS", "double"),
                        ("Desc", "string(80)"), ("Bank_L", "double"), ("Bank_R", "double")])
     cf, xf = [], []

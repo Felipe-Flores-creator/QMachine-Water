@@ -7,7 +7,7 @@ Esquema
 -------
 * Flujo cuasi no permanente: la crecida se describe como una serie de bloques
   de caudal constante (duración, Q, nivel aguas abajo opcional). En cada bloque
-  la hidráulica se resuelve con el flujo permanente de Q-RAS (paso estándar,
+  la hidráulica se resuelve con el flujo permanente de QMachine-Water (paso estándar,
   con estructuras, puentes y uniones) y se vuelve a calcular cada vez que el
   lecho cambia más que una fracción de la profundidad local.
 * Volumen de control por sección (mitad de la distancia a cada vecina). El
@@ -38,6 +38,8 @@ import copy
 import math
 
 import numpy as np
+
+_trapz = getattr(np, "trapezoid", None) or np.trapz   # NumPy 2 renombró trapz
 
 from .solver import SteadySolver
 
@@ -254,9 +256,7 @@ def series_from_hydrograph(table, block_h=None, nblocks=None):
     out = []
     for a, b in zip(edges[:-1], edges[1:]):
         tt = np.linspace(a, b, 21)
-        q = float(np.trapezoid(np.interp(tt, tab[:, 0], tab[:, 1]), tt) / (b - a)) \
-            if hasattr(np, "trapezoid") else \
-            float(np.trapz(np.interp(tt, tab[:, 0], tab[:, 1]), tt) / (b - a))
+        q = float(_trapz(np.interp(tt, tab[:, 0], tab[:, 1]), tt) / (b - a))
         out.append({"duration_h": float(b - a), "q": max(q, 1e-6), "ws_dn": None})
     return out
 

@@ -5,7 +5,7 @@ Flujos de detritos y de barro (fluidos no newtonianos) en el flujo no permanente
 El agua se describe con la fricción de Manning. Un flujo de barro o de
 detritos tiene además una tensión de fluencia (si la pendiente no alcanza a
 vencerla, la masa se detiene y deja un depósito) y una viscosidad mucho mayor.
-Q-RAS reemplaza la pendiente de fricción Sf de la ecuación de momentum por la
+QMachine-Water reemplaza la pendiente de fricción Sf de la ecuación de momentum por la
 de la reología elegida (como FLO-2D, RAMMS o HEC-RAS 6.x):
 
 * Agua (Manning):          Sf = n²·u²/R^(4/3)
